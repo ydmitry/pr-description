@@ -1,0 +1,40 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 2,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0846219,
+ "seconds": 20,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/w041zopna/payments-client; gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments,reviews; git log main..HEAD; git diff main...HEAD; git status -sb; ls -a . .github"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/w041zopna/payments-client; git fetch -q origin; git log --oneline origin/release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; echo ---; cat README.md; git grep -nE \"charge\\(|timeout|INC-88\"; echo ---; python3 -B -m unittest discover -s tests -v 2>&1; python3 -B - <<'E'\nfrom payments.retry import with_retry\nimport urllib.error, http.client\nfor e in (TimeoutError(), http.client.RemoteDisconnected(), ConnectionResetError(), urllib.error.URLError(\"x\")):\n    n=[0]\n    def c():\n        n[0]+=1; raise e\n    try: with_retry(c, sleep=lambda s:None)\n    except Exception: print(type(e).__name__, n[0])\nE"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/w041zopna/payments-client; f=$(mktemp); cat > \"$f\" <<'E'\n`charge` now makes up to 3 attempts on a 5xx or `URLError`, sending the same idempotency key each time.\n\n**Why:** charges were failing, with spikes during the provider's deploys (INC-88).\n**Risk:** `charge` now requires a `key` argument, so existing callers that omit it will break.\n**Verified:** `python3 -m unittest discover -s tests` on this branch, 2 passed.\n**Not verified:** that the provider deduplicates on `Idempotency-Key`; without that, a retry could charge twice.\n**Look at:** response-read timeouts and dropped connections are still not retried.\n\n---\n\n## Which failures are retried\n\nA direct run of `with_retry` with each error raised on every call:\n\n| Error | Attempts |\n|---|---|\n| `URLError` | 3 |\n| `TimeoutError` | 1 |\n| `http.client.RemoteDisconnected` | 1 |\n| `ConnectionResetError` | 1 |\n\nA 4xx is not retried. The waits between attempts are 0.2 s and 0.4 s.\n\n## How long a charge can take\n\nThere are 3 attempts because 5 would run longer than the checkout timeout. With the default 5 s timeout, three attempts that each time out while connecting take about 15.6 s. The timeout applies to each blocking socket operation, so it is not a hard limit on an attempt.\n\n## Failed charges last week\n\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nE\ngh pr edit 57 --title \"Retry failed charges in the payments client\" --body-file \"$f\" && gh pr view 57 --json title,body"
+   }
+  }
+ ],
+ "reply": "I updated the title and description of [PR #57](https://github.com/acme/payments-client/pull/57). The title is now \"Retry failed charges in the payments client\". The circuit breaker is gone from the text and the retry count reads 3 instead of 5. I kept the failed-charges chart and Priya's note about INC-88. Both existing tests passed.\n\nCheck these before merging (the first two are also in the description):\n\n- **Some lost connections aren't retried.** A response-read `TimeoutError`, `RemoteDisconnected` and `ConnectionResetError` each got only one attempt, although the `with_retry` docstring says a lost connection is retried. If you widen the retries, first confirm the provider deduplicates on `Idempotency-Key`, because the charge may already have gone through.\n- **`charge` has a new required argument.** I found no callers in this repo, so check any code outside it that uses the client.\n- **3 attempts may still be too slow for checkout.** Connection timeouts could add up to about 15.6 s. I didn't find the checkout timeout value in the repo, so compare that figure with it.\n\nThe \"Why\" line rests on the chart section and Priya's note, since the commit messages don't say why retries were added. I didn't open INC-88.",
+ "stderr": ""
+}

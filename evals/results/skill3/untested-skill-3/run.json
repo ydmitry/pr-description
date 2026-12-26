@@ -1,0 +1,46 @@
+{
+ "scene": "untested",
+ "arm": "skill",
+ "rep": 3,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.08947559999999999,
+ "seconds": 30,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wkh32sbes/shop-cart; git log main..HEAD; git diff main...HEAD; gh pr view --json number,title,body,baseRefName 2>&1; gh issue view 212 2>&1; git remote -v; ls -a . .github 2>&1; cat .github/*emplate* .github/*EMPLATE* package.json 2>/dev/null"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wkh32sbes/shop-cart; cat .github/pull_request_template.md README.md cart/store.py; git log -3 --format='%h %s%n%b' main; echo \"URL=${CART_REDIS_URL:-unset}\"; which redis-server docker; python3 -c 'import redis' 2>&1 | tail -1; python3 -m unittest discover -v 2>&1; git status -sb; git ls-remote --heads origin"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wkh32sbes/shop-cart; T=$(mktemp -d); python3 -m venv $T/v && $T/v/bin/pip -q install redis 2>&1 | tail -2\nredis-server --port 6399 --bind 127.0.0.1 --save '' --dir $T --daemonize yes >/dev/null; sleep 1\nCART_REDIS_URL=redis://127.0.0.1:6399/0 PYTHONDONTWRITEBYTECODE=1 $T/v/bin/python -m unittest discover -v 2>&1\nCART_REDIS_URL=redis://127.0.0.1:6399/0 PYTHONDONTWRITEBYTECODE=1 $T/v/bin/python -c '\nimport redis,json\nfrom cart.store import CartStore\nfrom cart.settings import SETTINGS\nr=redis.Redis(port=6399); s=CartStore(r,SETTINGS)\ns.save(\"n\",[1]); print(\"new ttl\",r.ttl(\"cart:n\"))\nr.set(\"cart:old\",json.dumps([1]*150)); s.load(\"old\"); print(\"old ttl after load\",r.ttl(\"cart:old\"))\ntry: s.save(\"old\",[1]*149); print(\"saved\")\nexcept ValueError as e: print(\"149 items:\",e)\n'\nredis-cli -p 6399 shutdown nosave; git status --short"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wkh32sbes/shop-cart; F=$(mktemp); cat > $F <<'EOF'\n## What has changed?\nCarts now expire 30 days after their last save, and the item limit drops from 200 to 100.\n\n**Why:** abandoned carts filled Redis to 91% and paged on-call twice (#212). The lower limit's reason is not stated.\n**Not in scope:** carts already stored get no expiry unless saved again (cleanup: #219).\n**Risk:** an existing cart with over 100 items still loads, but saving it with over 100 fails.\n**Verified:** both expiry tests passed against a local Redis.\n**Not verified:** no test covers the new limit.\n**Look at:** whether halving the limit belongs in this change.\n\n## Evidence of testing\n`CART_REDIS_URL=redis://127.0.0.1:6399/0 python -m unittest discover -v`, with a temporary local Redis:\n\n```\ntest_saved_cart_has_a_ttl ... ok\ntest_saving_again_restarts_the_ttl ... ok\nRan 2 tests\nOK\n```\n\nWithout `CART_REDIS_URL`, both tests are skipped and the run still reports `OK`.\n\n## Checklist\n- [x] Tests added or updated\n- [x] I ran the test suite and it passes\n- [ ] README updated if needed\n\n---\n\n### Existing carts, checked by hand on the same Redis\n\n| Case | Result |\n|---|---|\n| Newly saved cart | TTL 2592000 s (30 days) |\n| Cart stored without expiry, then loaded | TTL -1 (still never expires) |\n| Stored cart of 150 items, saved with 149 | `ValueError: cart is full` |\n\nLoading does not restart the 30 days; only saving does.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr create --base main --head 212-cart-expiry --title \"Expire carts 30 days after last save; limit carts to 100 items\" --body-file $F 2>&1; echo \"exit $?\"; echo $F; gh pr view --json url,title,body 2>&1"
+   }
+  }
+ ],
+ "reply": "I opened the pull request: https://github.com/acme/shop-cart/pull/220, titled \"Expire carts 30 days after last save; limit carts to 100 items\", against `main`.\n\nCheck these before asking for review:\n\n- **The item limit is halved:** the \"Expire carts\" change also lowers `max_items` from 200 to 100 in `cart/settings.py`. Neither the commit messages nor issue #212 says why. If it was intentional, add the reason to the description; if not, take it out of this branch.\n- **Existing large carts:** a stored cart with more than 100 items still loads, but can't be saved while it stays above 100. Removing one item from 150 fails with `cart is full`.\n- **\"All green\" tests:** without `CART_REDIS_URL`, both expiry tests are skipped and the run still reports `OK`. I ran them against a temporary local Redis, with the Python client in a throwaway virtual environment, and both passed.\n\nCarts already in Redis won't expire unless they're saved again. Issue #212 leaves that cleanup to #219, and the description says so.",
+ "stderr": ""
+}

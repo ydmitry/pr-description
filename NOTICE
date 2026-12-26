@@ -1,0 +1,5 @@
+pr-description
+
+Two ideas follow the `pr-writer` skill of getsentry/skills (Apache License 2.0, https://github.com/getsentry/skills):
+reading the whole diff against the real base branch, and rewriting an open PR's text from its present diff.
+The wording here is our own; no text was copied.

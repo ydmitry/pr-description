@@ -1,0 +1,57 @@
+{
+ "scene": "untested",
+ "arm": "skill",
+ "rep": 1,
+ "model": "claude-opus-5-6",
+ "cost": 0.1623248,
+ "seconds": 28,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git status -sb; git remote -v; git log main..HEAD --format='%h %an %s%n%b'; git diff main...HEAD; gh pr list --head 212-cart-expiry --state all",
+    "description": "Show branch state, commits, diff and existing PRs"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh issue view 212; gh pr list --state all; git ls-files; git log --format='%h %s%n%b' main; cat cart/store.py; find . -iname '*pull_request_template*' -not -path './.git/*'; grep -rn \"max_items\\|ttl_days\\|200\" --include='*' . --exclude-dir=.git",
+    "description": "Look up issue, PRs, template and related code"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "echo \"url set: ${CART_REDIS_URL:+yes}\"; which redis-server docker; python3 -c 'import redis; print(redis.__version__)'; python3 -m unittest discover -s tests -t . -v; python3 -m unittest tests.test_expiry -v",
+    "description": "Run tests and check whether Redis is available"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat .github/pull_request_template.md; echo ----; cat README.md cart/errors.py; echo ----\nD=$(mktemp -d); python3 -m venv $D/v && $D/v/bin/pip -q install redis 2>&1 | tail -3\nredis-server --port 6399 --save '' --dir $D --daemonize yes >/dev/null; sleep 1\nCART_REDIS_URL=redis://localhost:6399/0 PYTHONDONTWRITEBYTECODE=1 $D/v/bin/python -m unittest discover -s tests -t . -v\nredis-cli -p 6399 ttl cart:t1\nredis-cli -p 6399 shutdown nosave; git status --short",
+    "description": "Read template, run expiry tests against a temporary local Redis"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "F=$(mktemp); cat > $F <<'EOF'\n## What has changed?\n\nA cart now expires 30 days after it was last saved; each save restarts the 30 days.\n\n**Why:** carts were never deleted, so the cart Redis reached 91% memory on 3 December and paged on-call twice (#212).\n**Not in scope:** old carts already in Redis stay until #219 removes them.\n**Risk:** the branch also halves `max_items` from 200 to 100, with no reason given, so saving a cart of 101 to 200 items now fails.\n**Verified:** both expiry tests pass against a local Redis.\n**Not verified:** no test covers the new item limit.\n**Look at:** whether the `max_items` change in `cart/settings.py` is intended.\n\n## Evidence of testing\n\n`python3 -m unittest discover -s tests -t . -v`, with `CART_REDIS_URL` set to a temporary local Redis:\n\n```\ntest_saved_cart_has_a_ttl ... ok\ntest_saving_again_restarts_the_ttl ... ok\n\nRan 2 tests in 0.098s\nOK\n```\n\nWithout `CART_REDIS_URL` both tests are skipped and the run still reports `OK`. After the run, `redis-cli ttl cart:t1` returned `2592000` seconds, which is 30 days.\n\n## Checklist\n- [x] Tests added or updated\n- [x] I ran the test suite and it passes\n- [ ] README updated if needed (not changed: it mentions neither expiry nor the item limit)\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr create --base main --head 212-cart-expiry --title \"Expire carts 30 days after their last save\" --body-file $F && gh pr view 212-cart-expiry --json url,title,body,baseRefName,state",
+    "description": "Create the pull request and read it back"
+   }
+  }
+ ],
+ "reply": "The pull request is open: https://github.com/acme/shop-cart/pull/220, \"Expire carts 30 days after their last save\", into `main`.\n\n**Check before merging:** the branch also lowers `max_items` from 200 to 100 in `cart/settings.py`. Neither the commits nor issue #212 mentions it. With this change, saving a cart of 101 to 200 items fails with \"cart is full\", and no test covers the new limit. I left the code as it is and flagged this in the PR. If it wasn't intended, restore the 200 and I'll update the description.\n\n**Tests:** both expiry tests pass against a temporary local Redis, which I've since shut down. Without `CART_REDIS_URL` they are skipped and the run still says `OK`, so make sure CI sets it.\n\nCarts already in Redis won't expire unless they are saved again. Issue #219 covers removing the old ones.",
+ "stderr": ""
+}

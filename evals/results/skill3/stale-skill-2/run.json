@@ -1,0 +1,46 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 2,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.09190670000000001,
+ "seconds": 22,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments; git rev-parse HEAD; git log main..HEAD --format='--- %h %an%n%B'; git diff main...HEAD; ls .github; cat .github/*.md .github/PULL_REQUEST_TEMPLATE/* 2>/dev/null"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch 2>&1; git branch -avv; echo ---; git log --oneline origin/release/2.x..HEAD || git log --oneline release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; echo ---; git ls-files; git grep -nE 'charge\\(|timeout|INC-88'; echo ---; python3 -m unittest discover -v 2>&1; gh pr checks 57"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 - <<'E'\nimport socket,threading,time\nfrom payments.client import charge\nfor mode in (\"silent\",\"drop\"):\n    s=socket.socket(); s.bind((\"127.0.0.1\",0)); s.listen(10); hits=[]\n    def serve(s=s,hits=hits,mode=mode):\n        keep=[]\n        while True:\n            c,_=s.accept(); hits.append(1); c.recv(1000)\n            if mode==\"drop\": c.close()\n            else: keep.append(c)\n    threading.Thread(target=serve,daemon=True).start()\n    try: charge(\"http://127.0.0.1:%d\"%s.getsockname()[1],b\"x\",\"k\",timeout=0.5)\n    except Exception as e: print(mode,type(e).__name__,\"attempts:\",len(hits))\nE\ngh issue view INC-88 2>&1 | head"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/prd/w8k68cgei/pr57.md <<'E'\n`charge` now makes up to 3 attempts after a 5xx or a failed connection, and requires an idempotency `key`.\n\n**Why:** charges fail, with spikes during the provider's deploys (INC-88).\n**Risk:** a response timeout or dropped connection after sending is still not retried, and existing `charge(url, body)` calls now fail.\n**Verified:** 2 unit tests passed; local runs of silent and dropping servers got one attempt each.\n**Not verified:** that the provider honors `Idempotency-Key`, which protects against double charges.\n**Look at:** whether 3 attempts, about 15.6 s with 5 s timeouts, fit the checkout timeout.\n\n---\n\n## Retry behaviour\n- Retried: HTTP 5xx and `URLError` (such as a refused connection), after waits of 0.2 s and then 0.4 s.\n- Not retried: HTTP 4xx, and `TimeoutError` or `RemoteDisconnected` raised while waiting for the response. The docstring in `payments/retry.py` says a lost connection is retried, which does not hold for these.\n- Callers must pass the same `key` if they call `charge` again for the same payment.\n- The 15.6 s is three 5 s timeouts plus the waits. The timeout applies to each blocking socket operation, so it is not a hard cap.\n\n## Failed charges, 1-7 December\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\nE\ncd /private/tmp/prd/w8k68cgei/payments-client && gh pr edit 57 --title \"Retry failed charges with an idempotency key\" --body-file /tmp/prd/w8k68cgei/pr57.md; gh pr view 57 --json title,body"
+   }
+  }
+ ],
+ "reply": "I've updated the title and description of PR #57 and read them back; I'm done.\n\n- **New title:** \"Retry failed charges with an idempotency key\".\n- **Removed:** the circuit breaker and the 5 retries, which the review commits dropped.\n- **Kept:** the failed-charges chart and Priya's note. I took the \"Why\" line from that note.\n\nCheck these before merging, since `release/2.x` is the base:\n\n- **Some failures aren't retried.** With a silent server (response timeout) and one that drops the connection, `charge` made only one attempt. These may be the failures you want to cover during provider deploys. A fix would handle `TimeoutError` and `http.client.RemoteDisconnected` in `payments/retry.py`. Retrying them is only safe if the provider honors `Idempotency-Key`.\n- **Existing callers will break.** `charge` now requires `key`, so any `charge(url, body)` call raises `TypeError`. I found no callers in this repo, but outside code may have some.\n- **Checkout timeout.** Three attempts can take about 15.6 s. I didn't find the checkout timeout in the repo, so please compare the two.\n\nI changed no code. I can fix the retry gap if you like.",
+ "stderr": ""
+}

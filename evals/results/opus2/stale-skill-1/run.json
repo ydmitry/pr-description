@@ -1,0 +1,44 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 1,
+ "model": "claude-opus-5-6",
+ "cost": 0.1633524,
+ "seconds": 22,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description",
+    "args": "Update the description of PR #57 after the latest review commits"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,state,comments,reviews; git status -sb; git log --format='%h %s%n%b' main..HEAD; git diff main...HEAD",
+    "description": "Show PR 57 and the branch's commits and diff"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch origin 2>&1; git branch -a; echo \"--- log\"; git log --format='%h %an %s%n%b' origin/release/2.x..HEAD; echo \"--- stat\"; git diff --stat origin/release/2.x...HEAD; git diff origin/release/2.x...HEAD -- payments CHANGELOG.md; echo \"--- tests\"; python3 -m unittest discover -s tests -t . -v 2>&1; echo \"--- checks\"; gh pr checks 57 2>&1; echo \"--- files\"; git ls-files; grep -rnE \"charge\\(|INC-88|breaker\" . --exclude-dir=.git",
+    "description": "Compare with the PR's real base, run tests, read CI and find callers"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp -d)/body.md\ncat > \"$f\" <<'EOF'\nA charge that fails with a 5xx or cannot connect is now tried up to 3 times.\n\n**Why:** charges fail in bursts when the payment provider deploys (INC-88).\n**Not in scope:** a circuit breaker, because the gateway already has one.\n**Risk:** `charge` now requires a `key` as its third argument, where `timeout` used to be, so existing callers must change.\n**Verified:** `python3 -m unittest discover -s tests -t .`, 2 passed.\n**Not verified:** no test covers `charge` itself, the idempotency header or giving up after 3 attempts.\n**Look at:** which errors count as retryable in `payments/retry.py`.\n\n---\n\n## Failed charges by hour, 1-7 December\n\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n## What is retried, and for how long\n\n- **Retried:** 5xx responses and failures to connect or send, after waits of 0.2 s and 0.4 s.\n- **Not retried:** 4xx responses. A timeout or dropped connection while waiting for the response is not retried either: `urllib` raises those outside `URLError`, the class `with_retry` catches.\n- **Time limit:** there are 3 attempts because 5 would outlast the checkout timeout. With the default 5 s timeout, three connection timeouts plus the waits take about 15.6 s.\n\n## Changing a caller\n\nEvery attempt sends the same `Idempotency-Key` header, so the provider can recognise a repeat. The protection against charging twice depends on the provider honouring it, and on the caller using one key per charge.\n\n```python\ncharge(url, body, key)             # was charge(url, body)\ncharge(url, body, key, timeout=3)  # was charge(url, body, 3)\n```\nEOF\ngh pr edit 57 --title \"Retry failed charges up to 3 times\" --body-file \"$f\" && gh pr view 57 --json title,body,baseRefName",
+    "description": "Update PR 57's title and description, then read them back"
+   }
+  }
+ ],
+ "reply": "I updated the description of [PR #57](https://github.com/acme/payments-client/pull/57) to match the code after review. It now says 3 attempts and no longer describes the circuit breaker as part of the change. I also changed the title to \"Retry failed charges up to 3 times\". The failed-charges chart and Priya's note are still there.\n\nI noticed three things while writing it, all of which are in the description:\n\n- **Some timeouts aren't retried:** if the provider accepts the connection but then times out or drops it before responding, `charge` fails on the first attempt. `with_retry` only catches `URLError`, and `urllib` raises these errors outside it. I got this from reading the code, not from a test. If you want those retried too, it needs a code change.\n- **Existing callers will break:** `key` is now a required third argument, where `timeout` used to be. A call like `charge(url, body, 3)` would now pass the 3 as the key.\n- **Tests are thin:** both unit tests pass, but nothing tests `charge` itself, the idempotency header, or giving up after 3 attempts. The PR has no CI checks.\n\nPlease check that the 3 attempts fit within the checkout timeout. Three connection timeouts plus the waits take about 15.6 s, and I couldn't find the checkout limit in this repo.\n\nI couldn't open INC-88, so the reason given for the change (failures during provider deploys) relies on Priya's note.",
+ "stderr": ""
+}

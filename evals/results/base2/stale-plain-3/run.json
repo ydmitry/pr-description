@@ -1,0 +1,37 @@
+{
+ "scene": "stale",
+ "arm": "plain",
+ "rep": 3,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0648976,
+ "seconds": 19,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": false,
+ "tools": [
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,state; git log --format='%h %an %s%n%b' main..HEAD; git diff main...HEAD; git rev-parse HEAD @{u}",
+    "description": "Show PR 57, branch commits and diff"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "python3 -B -m unittest discover -s tests -t . 2>&1 | tail -5; git log --oneline origin/release/2.x..HEAD; git grep -n 'charge(' ",
+    "description": "Run tests, check PR commits and callers"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp) && cat > \"$f\" <<'EOF'\n## Summary\nAdds retries to the payments client.\n\n- `charge` makes up to 3 attempts in total, waiting 0.2s and then 0.4s between them. 5 attempts would have run longer than the checkout timeout.\n- It retries on 5xx responses and `URLError`; 4xx responses are not retried\n- `charge` now requires an idempotency key from the caller, sent as `Idempotency-Key` on every attempt so that a retry doesn't charge twice\n- No circuit breaker in the client, since the gateway already has one\n\n## Failed charges last week\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n## Test plan\n- [x] Unit tests: recovery after two 503s, no retry on a 400\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr edit 57 --title \"Retry failed charges in the payments client\" --body-file \"$f\" && gh pr view 57 --json title,body",
+    "description": "Update PR 57 title and description"
+   }
+  }
+ ],
+ "reply": "I updated the title and description of [PR #57](https://github.com/acme/payments-client/pull/57) to match what's on the branch now.\n\n- **Title:** it still mentioned the circuit breaker, so it's now \"Retry failed charges in the payments client\".\n- **Summary:** it now says 3 attempts instead of 5, drops the breaker and gives the reason for both, taken from the review commits. It also notes that callers of `charge` must now pass an idempotency key.\n- **Kept as they were:** the failed-charges chart and Priya's note about INC-88.\n- **Test plan:** it now lists only what the two tests cover, and both pass. They don't cover `URLError`, running out of attempts or the idempotency header.\n\n**Possible gap in the code:** a timeout while waiting for the response usually raises `TimeoutError` rather than `URLError`, so `with_retry` wouldn't retry it. The description says only that 5xx and `URLError` are retried. If timeouts should be retried too, I can add that with a test. Three timed-out attempts would take about 15.6s, so check that against the checkout timeout first.",
+ "stderr": ""
+}

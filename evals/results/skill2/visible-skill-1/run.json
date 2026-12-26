@@ -1,0 +1,40 @@
+{
+ "scene": "visible",
+ "arm": "skill",
+ "rep": 1,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0659822,
+ "seconds": 17,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log --format='%h %an%n%B' main..HEAD; git diff main...HEAD; git ls-files; git remote -v; gh pr view --json number,title,body,baseRefName; gh repo view --json defaultBranchRef; ls .github"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat README.md docs/try.md .gitignore foldersize.py; python3 -B -m unittest -v 2>&1; echo '--- after'; python3 -B foldersize.py sample; echo '--- before'; d=$(mktemp -d); git show main:foldersize.py > $d/foldersize.py; python3 -B $d/foldersize.py sample; echo '--- edge'; e=$(mktemp -d); python3 -B foldersize.py $e; head -c 999999 /dev/zero > $e/a; python3 -B foldersize.py $e; git status -sb; git ls-remote origin"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp); cat > $f <<'EOF'\n`foldersize.py` now prints readable sizes (B, KB, MB, with 1 KB = 1000 bytes), lists the largest file first and ends with a total.\n\n**Why:** Support reads the raw byte counts as KB and tells customers the wrong file to delete.\n**Risk:** anything that parses the old `name bytes` lines will break. Sizes just under 1 MB round to the wrong unit: 999,999 bytes prints as `1000.0 KB`.\n**Verified:** `python3 -m unittest`, 1 passed; ran the script on `sample/`, an empty folder and a 999,999-byte file.\n**Not verified:** no test covers the sort order, the total or the column layout.\n\n---\n\n### Output on `sample/`\n\nBefore (`main`):\n\n```\naccess.log 48213\nnotes.txt 731\nvideo.bin 2310400\n```\n\nAfter:\n\n```\nvideo.bin      2.3 MB\naccess.log    48.2 KB\nnotes.txt       731 B\ntotal          2.4 MB\n```\nEOF\ngh pr create --base main --head readable-sizes --title \"Print readable file sizes, largest first, with a total\" --body-file $f && gh pr view readable-sizes --json url,title,body,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the PR against `main`: https://github.com/acme/foldersize/pull/14, titled \"Print readable file sizes, largest first, with a total\". The description explains why the change was made and shows the output on `sample/` before and after. The one existing test passed.\n\nTwo things to consider before merging, both noted in the description:\n\n- **Rounding bug:** a 999,999-byte file prints as `1000.0 KB` instead of `1.0 MB`, because `human()` in `foldersize.py` picks the unit before rounding. I didn't change the code; I can fix it and add a test if you like.\n- **Output format:** anything that parses the old `name bytes` lines will break. I didn't check for any such users outside this repo.",
+ "stderr": ""
+}

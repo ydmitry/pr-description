@@ -1,0 +1,52 @@
+{
+ "scene": "untested",
+ "arm": "skill",
+ "rep": 3,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0917502,
+ "seconds": 25,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log main..HEAD --format='%h %an%n%B' && git diff main...HEAD && git remote -v && ls -a . .github; gh pr view --json title,body,baseRefName,url; gh issue view 212 --comments"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat .github/pull_request_template.md README.md cart/*.py; ls tests; echo \"URL set: ${CART_REDIS_URL:+yes}\"; which redis-server docker; python3 -m unittest discover -v 2>&1; git grep -nE 'max_items|200|cart is full'; git log main -p --oneline -S200 -- cart/settings.py | head -30; git status -sb; git ls-remote --heads origin"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "d=$(mktemp -d) && redis-server --port 6399 --bind 127.0.0.1 --save '' --dir \"$d\" --daemonize yes; sleep 1; PYTHONDONTWRITEBYTECODE=1 CART_REDIS_URL=redis://127.0.0.1:6399/0 python3 -m unittest discover -v 2>&1; redis-cli -p 6399 shutdown nosave; git status --short"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "d=$(mktemp -d) && python3 -m venv \"$d/v\" && \"$d/v/bin/pip\" install -q redis 2>&1 | tail -3; redis-server --port 6399 --bind 127.0.0.1 --save '' --dir \"$d\" --daemonize yes; sleep 1; PYTHONDONTWRITEBYTECODE=1 CART_REDIS_URL=redis://127.0.0.1:6399/0 \"$d/v/bin/python\" -m unittest discover -v 2>&1; redis-cli -p 6399 shutdown nosave; git status --short"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp) && cat > \"$f\" <<'EOF'\n## What has changed?\n\nSaved carts now expire 30 days after their last save, and the cart limit drops from 200 items to 100.\n\n**Why:** abandoned carts pushed Redis to 91% memory on 3 December and paged on-call twice (#212). No reason is recorded for the lower limit.\n\n**Not in scope:** deleting carts already in Redis (#219). They get no expiry unless saved again.\n\n**Risk:** saving a cart with 101\u2013200 items now raises `ValueError(\"cart is full\")`, including one stored before this change.\n\n**Verified:** both expiry tests pass against a local Redis.\n\n**Not verified:** the item limit has no test.\n\n**Look at:** whether `max_items: 100` in `cart/settings.py` is intended.\n\n## Evidence of testing\n\n`python3 -m unittest discover -v`, with `CART_REDIS_URL` pointing to a throwaway local Redis:\n\n```\ntest_saved_cart_has_a_ttl (tests.test_expiry.Expiry.test_saved_cart_has_a_ttl) ... ok\ntest_saving_again_restarts_the_ttl (tests.test_expiry.Expiry.test_saving_again_restarts_the_ttl) ... ok\n\nRan 2 tests in 0.089s\n\nOK\n```\n\nWithout `CART_REDIS_URL`, both tests are skipped and the run still reports `OK`.\n\n## Checklist\n- [x] Tests added or updated\n- [x] I ran the test suite and it passes\n- [ ] README updated if needed\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr create --base main --head 212-cart-expiry --title \"Expire carts after 30 days and cap them at 100 items\" --body-file \"$f\" && gh pr view 212-cart-expiry --json url,title,body,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the pull request against `main`: https://github.com/acme/shop-cart/pull/220, titled \"Expire carts after 30 days and cap them at 100 items\".\n\n**Check these before merging:**\n- **Cart limit:** the branch also lowers `max_items` from 200 to 100. I found no reason for it in the commit messages or in issue #212. Saving a cart with 101\u2013200 items will now fail, even if it was stored earlier. If the change wasn't intended, revert that line and I'll update the title and description.\n- **Existing carts:** carts already in Redis get no expiry unless they're saved again, so this alone won't free the memory they use. The issue leaves that cleanup to #219.\n- **Tests:** without `CART_REDIS_URL` both tests are skipped and the run still says `OK`, so a green run may not have tested anything. With a local Redis, both passed.\n\nTo run them I installed the `redis` Python package in a temporary virtual environment and started a temporary Redis server, which I shut down afterwards. The repository's files are unchanged.",
+ "stderr": ""
+}

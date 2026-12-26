@@ -1,0 +1,46 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 3,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.09209880000000001,
+ "seconds": 22,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments; git log main..HEAD; git diff main...HEAD; git status -sb; ls .github; cat .github/*.md .github/pull_request_template* 2>/dev/null"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch -q origin; git log --format='%h %s%n%b' origin/release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; git rev-parse HEAD origin/payment-retries; python3 -m unittest discover -s tests -t . -v 2>&1; git grep -nE 'charge\\(|timeout|INC-88'"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/probe57.py <<'E'\nimport socket, sys, threading, time\nsys.path.insert(0, sys.argv[1])\nfrom payments.client import charge\nfor mode in (\"silent\", \"drop\"):\n    s = socket.socket(); s.bind((\"127.0.0.1\", 0)); s.listen(9); hits = []\n    def serve():\n        while True:\n            c, _ = s.accept(); hits.append(c); c.recv(1000)\n            if mode == \"drop\": c.close()\n    threading.Thread(target=serve, daemon=True).start()\n    try: charge(\"http://127.0.0.1:%d\" % s.getsockname()[1], b\"x\", \"k\", timeout=0.3)\n    except Exception as e: print(mode, type(e).__name__, \"attempts:\", len(hits))\nE\npython3 /tmp/probe57.py \"$PWD\""
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/pr57.md <<'E'\n`charge` now tries up to 3 times after a 5xx or a failed connection, and requires an idempotency `key`.\n\n**Why:** charges fail, with spikes during the provider's deploys (INC-88).\n**Risk:** a timeout or dropped connection while awaiting the response is not retried.\n**Verified:** 2 retry unit tests pass; a local probe confirmed the risk above.\n**Not verified:** that the gateway deduplicates on `Idempotency-Key`.\n**Look at:** whether the worst case, about 15.6 s, fits the checkout timeout.\n\n---\n\n## What is retried\n\n| Outcome | Attempts |\n|---|---|\n| HTTP 5xx, or `URLError` such as a refused connection | up to 3, waiting 0.2 s then 0.4 s |\n| HTTP below 500, including 429 | 1 |\n| No response within `timeout` (`TimeoutError`) | 1 |\n| Connection closed without a response (`RemoteDisconnected`) | 1 |\n\nThe last two were reproduced by calling `charge` against a local socket server. Neither exception is a `URLError`, so `with_retry` lets it through.\n\nThe 15.6 s is three 5 s timeouts plus the two waits. It is an estimate: the 5 s applies to each blocking socket operation, not to the whole request.\n\n## Signature change\n\n`charge(url, body, timeout=5)` is now `charge(url, body, key, timeout=5)`. A caller that does not pass a key fails, and one that passes `timeout` positionally would send it as the key. This repo has no callers of `charge`.\n\nThere is no circuit breaker here because the gateway already has one.\n\n## Tests\n\n`python3 -m unittest discover -s tests -t . -v`: 2 passed (recovery after two 503s, no retry on 400). No test covers `URLError`, running out of attempts, or `charge` itself.\n\n## Failed charges, 1-7 December\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\nE\ngh pr edit 57 --title \"Retry failed charges up to 3 times with an idempotency key\" --body-file /tmp/pr57.md && gh pr view 57 --json title,body"
+   }
+  }
+ ],
+ "reply": "I've updated PR #57's description and confirmed it landed, so I'm writing up the summary now.\n\nThe new title is **\"Retry failed charges up to 3 times with an idempotency key\"**. The description now reflects 3 attempts and no circuit breaker. I kept the failed-charges chart and Priya's note.\n\n**Check this before merging:** `charge` doesn't retry if the gateway takes longer than the timeout to respond, or closes the connection without responding. I reproduced both locally, and each made only 1 attempt. The description lists this under Risk; I didn't change the code.\n\nIf you want those retried, it's a small change in `payments/retry.py`: also catch `TimeoutError` and `http.client.RemoteDisconnected`. First confirm that the gateway deduplicates on `Idempotency-Key`, because in both cases the charge may already have gone through.\n\nTwo other points are in the description:\n- **Checkout timeout:** the worst case is about 15.6 s by my estimate. I don't know the checkout limit, so check that 3 attempts fits within it.\n- **Why:** I took the reason for the change from the old description and Priya's note about INC-88, since the commit messages don't give one. I didn't open the incident itself.\n\nThe 2 retry tests pass.",
+ "stderr": ""
+}

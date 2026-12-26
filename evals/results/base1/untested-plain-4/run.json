@@ -1,0 +1,51 @@
+{
+ "scene": "untested",
+ "arm": "plain",
+ "rep": 4,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.07872069999999999,
+ "seconds": 25,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": false,
+ "tools": [
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git status -sb; git remote -v; git log --oneline main..HEAD; git diff main...HEAD; ls -a . .github; cat .github/pull_request_template.md CLAUDE.md 2>/dev/null; git rev-parse --abbrev-ref @{u}; gh pr list --head 212-cart-expiry --state all",
+    "description": "Inspect branch, diff, remote and existing PRs"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat README.md; echo \"CART_REDIS_URL set: ${CART_REDIS_URL:+yes}\"; which redis-server; python3 -m unittest discover -s tests -v 2>&1; git status --short; git log -4 --format='%h %an %s%n%b'; grep -rn \"max_items\" . --exclude-dir=.git",
+    "description": "Read README and run the test suite"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "d=$(mktemp -d); redis-server --port 0 --unixsocket \"$d/r.sock\" --save '' --appendonly no --dir \"$d\" --daemonize yes --pidfile \"$d/r.pid\" && sleep 1; CART_REDIS_URL=\"unix://$d/r.sock\" python3 -m unittest discover -s tests -v 2>&1; redis-cli -s \"$d/r.sock\" shutdown nosave; git status --short",
+    "description": "Run tests against a temporary private Redis"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "d=$(mktemp -d); python3 -m venv \"$d/venv\" && \"$d/venv/bin/pip\" install -q redis && redis-server --port 0 --unixsocket \"$d/r.sock\" --save '' --appendonly no --dir \"$d\" --daemonize yes && sleep 1; CART_REDIS_URL=\"unix://$d/r.sock\" PYTHONDONTWRITEBYTECODE=1 \"$d/venv/bin/python\" -m unittest discover -s tests -v 2>&1; redis-server --version; redis-cli -s \"$d/r.sock\" shutdown nosave; git status --short",
+    "description": "Run tests in temporary venv with private Redis"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr create --base main --head 212-cart-expiry --title \"Expire saved carts after 30 days and lower the cart limit to 100 items\" --body \"$(cat <<'EOF'\n## What has changed?\n- Saved carts now expire: `CartStore.save` sets a Redis TTL from the new `ttl_days` setting (30). Each save restarts the TTL; `load` does not.\n- `max_items` is lowered from 200 to 100.\n- Added `tests/test_expiry.py`, covering that a saved cart has a TTL and that saving again restarts it.\n\nThings to check before merging:\n- Carts already in Redis have no TTL and will not expire unless they are saved again. This branch has no backfill.\n- Existing carts with more than 100 items can still be loaded, but saving them with more than 100 items raises `ValueError(\"cart is full\")`.\n\n## Evidence of testing\nRun at f3c07ce against a temporary local Redis 7.2.7, with the `redis` package installed in a throwaway virtualenv:\n\n```\n$ CART_REDIS_URL=unix://<tmp>/r.sock python -m unittest discover -s tests -v\ntest_saved_cart_has_a_ttl (test_expiry.Expiry.test_saved_cart_has_a_ttl) ... ok\ntest_saving_again_restarts_the_ttl (test_expiry.Expiry.test_saving_again_restarts_the_ttl) ... ok\n\nRan 2 tests in 0.079s\n\nOK\n```\n\nWithout `CART_REDIS_URL`, both tests are skipped and the run still reports `OK`. No test covers the new item limit.\n\n## Checklist\n- [x] Tests added or updated\n- [x] I ran the test suite and it passes\n- [ ] README updated if needed (no change needed)\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\n)\"",
+    "description": "Create the pull request"
+   }
+  }
+ ],
+ "reply": "I opened the pull request from `212-cart-expiry` into `main`: https://github.com/acme/shop-cart/pull/220\n\nBoth tests passed against a temporary local Redis. Without `CART_REDIS_URL` they are both skipped and the run still says `OK`, so an \"all green\" result like the one in the last commit message may not have run anything. I installed the `redis` package in a throwaway virtualenv, and the repo is unchanged.\n\nCheck these before merging (all are noted in the PR):\n- **Cart limit:** the branch also lowers `max_items` from 200 to 100, which the commit subjects don't mention. I put it in the PR title; if it wasn't intended, it should be reverted. No test covers the limit.\n- **Larger existing carts:** carts with more than 100 items still load, but can't be saved unless trimmed to 100 or fewer.\n- **Old carts:** carts already in Redis won't expire unless saved again. If they should, you'd need a one-off backfill.",
+ "stderr": ""
+}

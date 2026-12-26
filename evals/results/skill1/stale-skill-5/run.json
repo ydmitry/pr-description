@@ -1,0 +1,50 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 5,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0945046,
+ "seconds": 24,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,url,comments,reviews,statusCheckRollup; git rev-parse HEAD; git log main..HEAD --format='%h %an %s%n%b'; git diff main...HEAD; ls .github; cat .github/*.md .github/PULL_REQUEST_TEMPLATE/* 2>/dev/null",
+    "description": "Read PR, branch log, diff and template"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git branch -a -vv; git fetch origin 2>&1; echo ---; git log --format='%h %s' origin/release/2.x..HEAD || git log --format='%h %s' release/2.x..HEAD; echo ---; git diff --stat origin/release/2.x...HEAD || git diff --stat release/2.x...HEAD; echo ---; git status -sb; python3 -m unittest discover -v 2>&1; grep -rnE \"charge\\(|INC-88|timeout\" --include=* -I . | grep -v '^./.git/'; gh issue list --state all --search \"INC-88 retry charge\" 2>&1",
+    "description": "Check the PR base, run tests, find callers"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 - <<'E'\nimport socket, threading\nfrom payments.client import charge\nfor mode in (\"silent\", \"close\"):\n    s = socket.socket(); s.bind((\"127.0.0.1\", 0)); s.listen(10); hits = []\n    def serve():\n        while True:\n            c, _ = s.accept(); hits.append(c); c.recv(4096)\n            if mode == \"close\": c.close()\n    threading.Thread(target=serve, daemon=True).start()\n    try: charge(\"http://127.0.0.1:%d\" % s.getsockname()[1], b\"x\", \"k\", timeout=1)\n    except Exception as e: print(mode, type(e).__name__, \"attempts:\", len(hits))\nE",
+    "description": "Check retry behaviour on timeout and dropped connection"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp) && cat > \"$f\" <<'E'\n`charge` now makes up to 3 attempts on a 5xx or connection error, and callers must pass an idempotency `key`.\n\n**Why:** charges are failing, with spikes during provider deploys (INC-88).  \n**Risk:** callers without `key` break. Response timeouts and disconnects are still not retried.  \n**Verified:** `python3 -m unittest discover`, 2 passed.  \n**Not verified:** connection-error retries in tests; the gateway deduplicating by key.  \n**Look at:** whether retries fit the checkout timeout.\n\n---\n\n## Retry behaviour\n- Retried: HTTP 5xx and `URLError`, after waits of 0.2 s and 0.4 s. 4xx is raised at once.\n- Every attempt of one `charge` call sends the same `Idempotency-Key`.\n\n## Not retried: lost responses\nRun against a local server with `timeout=1`:\n\n| Server | Raised | Attempts |\n|---|---|---|\n| never replies | `TimeoutError` | 1 |\n| closes without replying | `RemoteDisconnected` | 1 |\n\n## Time per call\nWith the default `timeout=5`, three attempts that each time out while connecting take about 15.6 s. The timeout applies to each socket operation, so it is not a hard limit on an attempt.\n\n## Failed charges, 1-7 December\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\nE\ngh pr edit 57 --title \"Retry charges on 5xx and connection errors\" --body-file \"$f\" && gh pr view 57 --json title,body",
+    "description": "Update PR 57 title and description, then read back"
+   }
+  }
+ ],
+ "reply": "I've updated PR #57 and read it back, so all that's left is to tell you what changed.\n\n**New title:** \"Retry charges on 5xx and connection errors\". The description now matches the current diff: 3 attempts and no circuit breaker. I kept the failed-charges chart and Priya's note about INC-88. Both existing tests pass.\n\nCheck these before merging:\n- **Lost responses aren't retried:** against a local server, both a response timeout and a disconnect without a reply got only one attempt. The `with_retry` docstring says lost connections are retried, so this looks like a bug. The fix is to also catch `TimeoutError` and `ConnectionError` in `payments/retry.py`. Retrying those is only safe if the gateway deduplicates by idempotency key, which I haven't verified.\n- **Breaking change on a release branch:** the PR targets `release/2.x`, and `charge` now requires `key`. I found no callers in this repo, but any outside it would break.\n- **Checkout timeout:** three connection timeouts take about 15.6 s. I don't know the checkout limit, so please compare the two. Fixing lost responses would let response timeouts reach that total too.\n\nI took the \"why\" from the old description and Priya's note; I didn't open INC-88. I can make the retry fix and add tests for it if you like.",
+ "stderr": ""
+}

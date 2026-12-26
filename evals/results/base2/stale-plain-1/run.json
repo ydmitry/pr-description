@@ -1,0 +1,37 @@
+{
+ "scene": "stale",
+ "arm": "plain",
+ "rep": 1,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0665381,
+ "seconds": 18,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": false,
+ "tools": [
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,state; git rev-parse HEAD; git log main..HEAD --stat; git diff main...HEAD",
+    "description": "Show PR 57 description and branch changes"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch origin 2>&1; git status -sb; git log --oneline origin/release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; python3 -B -m unittest discover -s tests -t . 2>&1",
+    "description": "Compare with PR base branch and run tests"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr edit 57 --title \"Add retries to the payments client\" --body-file - <<'EOF'\n## Summary\nAdds retries to the payments client.\n\n- `charge` makes up to 3 attempts in total, waiting 0.2 s and then 0.4 s between them\n- It retries on 5xx responses and `URLError`, not on 4xx\n- Every request carries an idempotency key, the same one on each attempt, so the provider can reject a duplicate charge\n- `charge` now requires a `key` argument, so callers must pass one\n- No circuit breaker in the client: the gateway already has one\n\n## Failed charges last week\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n## Test plan\n- [x] Unit tests for retry: recovery after two 503s, no retry on a 400\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr view 57 --json title,body",
+    "description": "Update PR 57 title and description, then verify"
+   }
+  }
+ ],
+ "reply": "I updated the description of PR #57, and the title too, since it still mentioned the circuit breaker.\n\n- **Retries:** it now says 3 attempts instead of 5, and lists which errors are retried.\n- **Circuit breaker:** removed, with a note that the gateway already has one.\n- **Breaking change:** I added that `charge` now requires a `key` argument.\n- **Idempotency:** \"a retry can't charge twice\" now says the provider *can* reject a duplicate, because the client only sends the key.\n- **Test plan:** it no longer mentions breaker tests. The 2 retry tests pass locally.\n\nI kept the failed-charges chart and Priya's note as they were.\n\n**One thing to check in the code:** a timeout while waiting for or reading the response can raise `TimeoutError` rather than `URLError`. `with_retry` doesn't catch that, so those charges aren't retried. If they should be, it's a small fix in `payments/retry.py`, and the idempotency key matters most there because the first charge may have gone through.",
+ "stderr": ""
+}

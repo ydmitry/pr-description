@@ -1,0 +1,50 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 1,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.09204400000000001,
+ "seconds": 23,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefOid,comments; git log main..HEAD; git diff main...HEAD; git rev-parse HEAD; ls -a . .github; cat .github/*.md .github/PULL_REQUEST_TEMPLATE/* 2>/dev/null",
+    "description": "Read PR, commits, diff and template"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch origin 2>&1; git branch -a; git log --format='%h %an %s%n%b' origin/release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; git status -sb; git grep -nE 'charge|timeout|INC-88'; cat README.md; python3 -m unittest discover -s tests -t . 2>&1; gh pr view 57 --json headRefOid,statusCheckRollup,reviews; gh issue view 88",
+    "description": "Check real base, callers and run tests"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 - <<'E'\nimport socket,threading,time\nfrom payments.client import charge\nfor mode in (\"slow\",\"drop\"):\n    s=socket.socket(); s.bind((\"127.0.0.1\",0)); s.listen(9); hits=[]\n    def serve():\n        while True:\n            c,_=s.accept(); hits.append(c); c.recv(999)\n            if mode==\"drop\": c.close()\n    threading.Thread(target=serve,daemon=True).start()\n    try: charge(\"http://127.0.0.1:%d\"%s.getsockname()[1],b\"x\",\"k\",timeout=0.3)\n    except Exception as e: print(mode,type(e).__name__,\"attempts\",len(hits))\nE",
+    "description": "Check retries on slow and dropped responses locally"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp); cat > \"$f\" <<'E'\n`charge` now makes up to 3 attempts after a 5xx or a failed connection, and requires an idempotency key.\n\n**Why:** charges failed last week (chart below), with no retry.\n**Not in scope:** a circuit breaker; the gateway already has one.\n**Risk:** slow or dropped responses raise `TimeoutError` or `RemoteDisconnected` and are not retried.\n**Verified:** 2 unit tests pass; a local server showed one attempt for both failures under Risk.\n**Not verified:** the provider honouring `Idempotency-Key`; `charge` against a successful or 5xx response.\n**Look at:** whether 3 attempts fit the checkout timeout.\n\n---\n\n## Behaviour of `charge`\n\n- The signature is now `charge(url, body, key, timeout=5)`. A caller that passed `timeout` as the third argument would now send it as the key. This repo has no callers.\n- The key is sent as `Idempotency-Key` and is the same on every attempt.\n- Retried: HTTP 5xx and `URLError`, after waits of 0.2 s and 0.4 s. HTTP 4xx is raised at once.\n\n## Time against the checkout timeout\n\nAttempts went from 5 to 3 because 5 ran longer than the checkout timeout. The 5 s `timeout` applies to each attempt, not to the whole call, so three slow failures plus the waits can still take about 15.6 s or more.\n\n## Failed charges, 1-7 December\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\nE\ngh pr edit 57 --title \"Retry failed charges with an idempotency key\" --body-file \"$f\" && gh pr view 57 --json title,body",
+    "description": "Update PR 57 title and description, read back"
+   }
+  }
+ ],
+ "reply": "I've updated PR #57's title and description and read them back; now writing up the summary.\n\nI updated the title and description of [PR #57](https://github.com/acme/payments-client/pull/57). The new title is **Retry failed charges with an idempotency key**. The description now says 3 attempts instead of 5 and no longer lists the circuit breaker as part of the change. I kept the failed-charges chart and Priya's comment, and dated the chart's heading 1-7 December.\n\n**Fix before merging:** slow or dropped responses aren't retried. Against a local server, both got one attempt only: a slow one raised `TimeoutError` and a dropped one `RemoteDisconnected`. `with_retry` only catches `HTTPError` and `URLError`, although its docstring says it retries a lost connection. I noted this under Risk and didn't change the code.\n\nIf you fix it, check the time budget too. Each attempt has its own 5 s timeout, so retrying slow responses would let one charge take about 15.6 s. I don't know your checkout timeout, so compare that figure with it. Retrying after a timeout is also only safe if the provider honors `Idempotency-Key`, which I couldn't verify.\n\nThe 2 unit tests pass. I couldn't open INC-88 from here, so that reference rests on Priya's comment.",
+ "stderr": ""
+}

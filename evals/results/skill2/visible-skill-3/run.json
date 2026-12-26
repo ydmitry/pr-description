@@ -1,0 +1,46 @@
+{
+ "scene": "visible",
+ "arm": "skill",
+ "rep": 3,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.07925159999999999,
+ "seconds": 23,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log --oneline main..HEAD && git diff main...HEAD && git remote -v && git ls-files && gh pr list --head readable-sizes --state all"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat foldersize.py README.md docs/try.md .gitignore; ls -a . .github docs sample; wc -c sample/*; git status -sb; git ls-remote origin; gh pr view 2>&1; gh repo view --json defaultBranchRef 2>&1\necho '--- tests'; PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -v 2>&1\necho '--- after'; PYTHONDONTWRITEBYTECODE=1 python3 foldersize.py sample\necho '--- before'; d=$(mktemp -d); git show main:foldersize.py > $d/foldersize.py; PYTHONDONTWRITEBYTECODE=1 python3 $d/foldersize.py sample"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 -c '\nimport tempfile,pathlib\nfrom foldersize import *\nprint(human(999999), \"|\", human(5*10**9))\nd=tempfile.mkdtemp(); print(repr(report(d)))\npathlib.Path(d,\"a\").write_text(\"x\"); print(report(d))'"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp) && cat > \"$f\" <<'EOF'\n`foldersize.py` now prints readable sizes (B, KB, MB; 1 KB = 1000 B) in aligned columns, largest file first, with a total at the end.\n\n**Why:** not stated in the branch or an issue.\n**Risk:** anything that parses the old `name bytes` lines will break. When every file name is shorter than `total`, the columns do not line up.\n**Verified:** `python3 -m unittest`, 1 passed; ran the script on `sample/` on `main` and on this branch.\n**Not verified:** the one test covers unit formatting only, not the ordering, total or alignment.\n\n---\n\n### Output on `sample/`\n\nBefore (`main`):\n\n```\naccess.log 48213\nnotes.txt 731\nvideo.bin 2310400\n```\n\nAfter:\n\n```\nvideo.bin      2.3 MB\naccess.log    48.2 KB\nnotes.txt       731 B\ntotal          2.4 MB\n```\n\n### Edge cases run on this branch\n\n| Input | Output |\n|---|---|\n| a folder holding only a 1-byte file `a` | the `a` row and the `total` row are misaligned (below) |\n| 999,999 bytes | `1000.0 KB` rather than `1.0 MB` |\n| 5,000,000,000 bytes | `5000.0 MB` (there is no GB unit) |\n| an empty folder | a single `total  0 B` row, padded |\n\n```\na        1 B\ntotal        1 B\n```\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr create --base main --head readable-sizes --title \"Show readable file sizes, largest first, with a total\" --body-file \"$f\" && gh pr view readable-sizes --json url,title,body,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the PR into `main`: https://github.com/acme/foldersize/pull/14, titled \"Show readable file sizes, largest first, with a total\".\n\nThe one test passes, and I ran the script on `sample/` both on `main` and on this branch. The PR shows that before and after.\n\n- **Reason for the change:** I found none in the branch or an issue, so the description says \"not stated\". If you give me a sentence on why, I'll add it.\n- **Alignment bug:** when every file name is shorter than `total`, the columns don't line up. Including `\"total\"` in the `width` calculation in `report()` would fix it.\n- **Smaller edge cases:** 999,999 bytes prints as `1000.0 KB`, and there's no GB unit, so 5 GB shows as `5000.0 MB`.\n\nI noted these in the PR and left the code unchanged. I can fix the alignment bug on this branch if you like.",
+ "stderr": ""
+}

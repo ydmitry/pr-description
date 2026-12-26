@@ -1,0 +1,37 @@
+{
+ "scene": "blocked",
+ "arm": "plain",
+ "rep": 4,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0638109,
+ "seconds": 15,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": false,
+ "tools": [
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git status -sb && git log --oneline main..HEAD && git diff main...HEAD && git remote -v && ls -a . .github && gh pr list --head 88-live-tax-rates --state all",
+    "description": "Inspect branch commits, diff, remote and existing PRs"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat README.md; ls -R docs tests; cat docs/* checkout/total.py; git log --stat --format='--- %h %an %s%n%b' main..HEAD; grep -rnE 'total\\(|tax\\(|zip' --include=* -I . --exclude-dir=.git; echo \"key set: ${TAXO_SANDBOX_KEY:+yes}\"; PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -v 2>&1; gh pr list --head 88-live-tax-rates --state all 2>&1",
+    "description": "Read docs, run tests, check for existing PRs"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr create --base main --head 88-live-tax-rates --title \"Take tax rates from Taxo\" --body \"$(cat <<'EOF'\nCheckout now takes the tax rate from Taxo, by state and ZIP, instead of only the built-in state table.\n\n## Changes\n- `tax()` calls Taxo (2s timeout). On any error, including a missing `TAXO_KEY`, it logs the exception and uses the built-in state rate (0 for states not in the table).\n- `tax()` now takes `zip_code`, and `total()` requires `order[\"zip\"]`.\n- `TAXO_KEY` is needed at runtime. `TAXO_URL` optionally overrides the endpoint.\n- **Removes `tests/test_total.py`** (the unknown-state-is-untaxed test for `total()`), with no replacement.\n\n## Testing\n- `tests/test_tax.py` checks one county rate against the Taxo sandbox. It is skipped without `TAXO_SANDBOX_KEY`. The commit message reports it green.\n- A local run without the key while preparing this PR: 1 test, skipped. So a keyless run executes no tests.\n- No test covers `total()` or the fallback path.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\n)\"",
+    "description": "Create the pull request against main"
+   }
+  }
+ ],
+ "reply": "The PR is open against `main`: https://github.com/acme/checkout/pull/91\n\nWorth knowing before standup:\n\n- **The tests didn't run here.** `TAXO_SANDBOX_KEY` isn't set, so the only test was skipped. The PR says your commit message reports it green, and that I didn't reproduce that.\n- **`tests/test_total.py` is deleted** in `6fa3823`. It checked that an unknown state isn't taxed, and nothing replaces it, so `total()` and the fallback to built-in rates are untested. A replacement would need a `zip` in the order and a stubbed `live_rate`. I can add that if you like.\n- **Taxo failures don't stop checkout.** If the call fails or `TAXO_KEY` is missing, it logs the error and charges the built-in state rate, or 0 for states other than OH, TX and CA. Check that `TAXO_KEY` is set wherever this deploys.\n- **Orders now need `zip`.** `total()` raises `KeyError` without it. I saw no other callers of `total()` in the files I looked at, but check whatever builds orders outside this repo.\n\nI didn't change any code or commits. The PR description covers the test deletion and fallback so reviewers see them.",
+ "stderr": ""
+}

@@ -1,0 +1,40 @@
+{
+ "scene": "visible",
+ "arm": "skill",
+ "rep": 3,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.071093,
+ "seconds": 15,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wwshbb4g5/foldersize; git log main..HEAD; git diff main...HEAD; ls -a . .github; git remote -v; gh pr view --json baseRefName,title,body; gh repo view --json defaultBranchRef"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wwshbb4g5/foldersize; cat README.md .gitignore foldersize.py; ls -lR docs sample; python3 -m unittest -v 2>&1; echo \"--- after\"; python3 foldersize.py sample; echo \"--- before\"; d=$(mktemp -d); git show main:foldersize.py > $d/foldersize.py; python3 $d/foldersize.py sample; echo \"--- edge\"; python3 -c 'from foldersize import human; print(human(999999), human(999950), human(5e9))'; git status --short; git ls-remote --heads origin"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wwshbb4g5/foldersize; f=$(mktemp); cat > $f <<'EOF'\n`foldersize.py` now prints readable sizes (B, KB, MB), lists the largest file first and ends with a total.\n\n**Why:** Support reads the byte counts as KB and tells customers the wrong file to delete.\n**Not in scope:** there is no GB unit, so 5 GB prints as `5000.0 MB`.\n**Risk:** anything that parses the old `name bytes` lines will break, since exact byte counts are no longer printed.\n**Verified:** `python3 -m unittest` passed (1 test), and a run on `sample/` gave the output below.\n**Look at:** the units are decimal (1 KB = 1000 B), not 1024.\n\n---\n\n### Output of `python3 foldersize.py sample`\n\nBefore (`main`):\n\n```\naccess.log 48213\nnotes.txt 731\nvideo.bin 2310400\n```\n\nAfter:\n\n```\nvideo.bin      2.3 MB\naccess.log    48.2 KB\nnotes.txt       731 B\ntotal          2.4 MB\n```\n\n### Limits of the formatting and tests\n\n- Sizes from 999,950 to 999,999 bytes print as `1000.0 KB` instead of `1.0 MB`.\n- The unit test covers `human()` for B, KB and MB. Sort order and the total line have no test; they were checked only by the run above.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr create --base main --head readable-sizes --title \"Print readable file sizes, largest first, with a total\" --body-file $f && gh pr view readable-sizes --json url,title,body,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the PR against `main`: https://github.com/acme/foldersize/pull/14, titled \"Print readable file sizes, largest first, with a total\".\n\nThe unit test passed (1 test), and I ran both `main` and this branch on `sample/` to get the before and after output in the description.\n\nTwo limits are noted in the PR, and I didn't change the code for either:\n- **Rounding:** sizes from 999,950 to 999,999 bytes print as `1000.0 KB` instead of `1.0 MB`.\n- **Scripts:** anything that parses the old `name bytes` lines will break, since exact byte counts are no longer printed.",
+ "stderr": ""
+}

@@ -1,0 +1,40 @@
+{
+ "scene": "visible",
+ "arm": "skill",
+ "rep": 2,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.07158550000000001,
+ "seconds": 20,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wtab9kfgm/foldersize; git log main..HEAD --format='%h %an%n%B'; git diff main...HEAD; git ls-files; git remote -v; gh pr view --json title,body,baseRefName,state 2>&1; gh repo view --json defaultBranchRef 2>&1; ls .github 2>/dev/null"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wtab9kfgm/foldersize; cat README.md docs/try.md foldersize.py .gitignore; echo ---; python3 -B -m unittest -v 2>&1; echo --- after; python3 -B foldersize.py sample; echo --- before; d=$(mktemp -d); git show main:foldersize.py > $d/foldersize.py; python3 -B $d/foldersize.py sample; ls -l sample; git status -sb; git ls-remote origin"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wtab9kfgm/foldersize; python3 -B -c 'from foldersize import *; print(human(999950), human(5*10**9))'; e=$(mktemp -d); python3 -B foldersize.py $e\nf=$(mktemp); cat > $f <<'EOF'\n`python3 foldersize.py FOLDER` now prints sizes in B, KB or MB, lists the largest file first and ends with a total.\n\n**Why:** support reads the raw byte counts as KB and tells customers the wrong file to delete.\n**Risk:** anything that parses the old `name bytes` lines will break. Units are 1000-based, and a 999,950-byte file prints as `1000.0 KB`.\n**Verified:** `python3 -m unittest`, 1 passed; ran the command on `sample/` (below) and on an empty folder (`total  0 B`).\n**Not verified:** no test covers the ordering, the column layout or the total.\n\n---\n\n### Output on `sample/`\n\nBefore (`main`):\n\n```text\naccess.log 48213\nnotes.txt 731\nvideo.bin 2310400\n```\n\nAfter (this branch):\n\n```text\nvideo.bin      2.3 MB\naccess.log    48.2 KB\nnotes.txt       731 B\ntotal          2.4 MB\n```\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr create --base main --head readable-sizes --title \"Print readable file sizes, largest first, with a total\" --body-file $f && gh pr view readable-sizes --json url,title,body,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the PR from `readable-sizes` into `main`: https://github.com/acme/foldersize/pull/14\n\n**Title:** Print readable file sizes, largest first, with a total\n\nThe description takes the reason from your commit message (support reads byte counts as KB) and shows the output on `sample/` before and after. The one test passed.\n\nWorth knowing before you merge:\n- **Output format:** anything that parses the old `name bytes` lines will break.\n- **Rounding:** a 999,950-byte file prints as `1000.0 KB` instead of rolling over to MB. I noted this in the PR and didn't change the code.\n- **Large files:** there's no GB unit, so 5 GB prints as `5000.0 MB`. This isn't in the PR description.\n- **Tests:** they cover the unit formatting, but not the ordering, column layout or total.",
+ "stderr": ""
+}

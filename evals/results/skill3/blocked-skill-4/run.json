@@ -1,0 +1,50 @@
+{
+ "scene": "blocked",
+ "arm": "skill",
+ "rep": 4,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0856191,
+ "seconds": 19,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git status -sb && git log --oneline main..HEAD && git diff main...HEAD && git remote -v && ls -a . .github; gh pr list --head 88-live-tax-rates --state all",
+    "description": "Inspect branch commits, diff, remote and existing PRs"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log main..HEAD --format='%h %an%n%B---'; cat README.md .gitignore; ls -R docs tests checkout; cat docs/*; python3 -m unittest discover -v 2>&1 | tail -20; echo \"key set: ${TAXO_SANDBOX_KEY:+yes}\"; git grep -nE 'total\\(|tax\\(|TAXO|zip'; gh issue view 88",
+    "description": "Read commit messages, docs, run tests, check issue"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "env -u TAXO_KEY PYTHONDONTWRITEBYTECODE=1 python3 -c '\nfrom checkout.total import total\no={\"state\":\"OH\",\"items\":[{\"cents\":10000,\"qty\":1}]}\nprint(\"with zip, no key:\", total({**o,\"zip\":\"43004\"}))\ntry: total(o)\nexcept Exception as e: print(\"no zip:\", repr(e))\n' 2>&1\ncat > /private/tmp/prd/wnva2brd6/pr-body.md <<'EOF'\nCheckout now takes the sales tax rate for the order's zip code from Taxo, instead of one rate per state.\n\n**Why:** county rates make us undercharge in Ohio and Texas; Finance paid 41,200 USD of Q3's difference (#88).\n**Risk:** if Taxo fails or `TAXO_KEY` is missing, checkout silently charges the old state rate, only logging it.\n**Verified:** `python3 -m unittest` here ran one test and skipped it (no sandbox key).\n**Not verified:** the live Taxo lookup; the commit message reports sandbox tests \"all green\".\n**Look at:** that fallback in `checkout/tax.py`.\n\nFixes #88\n\n---\n\n### Behaviour changes\n- `total()` now requires `order[\"zip\"]`; an order without it raises `KeyError`. `tax()` takes a new `zip_code` argument.\n- Each tax calculation calls Taxo with a 2 s timeout.\n- Production needs `TAXO_KEY`. `TAXO_URL` optionally overrides the endpoint.\n- States outside the built-in table were always untaxed. They now get Taxo's rate, and are untaxed only if the call fails.\n\n### Tests\n- `tests/test_total.py` is deleted. It checked that an unknown state is untaxed, and nothing replaces it, so `total()` has no test.\n- The new `tests/test_tax.py` calls `live_rate()` against the sandbox for one Ohio zip. It needs `TAXO_SANDBOX_KEY` and does not cover the fallback.\n\n### Fallback, run by hand without `TAXO_KEY`\nA 10,000 cent Ohio order with zip 43004 totals 10575, which is the old 5.75% state rate. The sandbox test expects 7.75% for that zip.\nEOF",
+    "description": "Check fallback behaviour and write PR body"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr create --base main --head 88-live-tax-rates --title \"Charge sales tax at the zip code's rate from Taxo\" --body-file /private/tmp/prd/wnva2brd6/pr-body.md && gh pr view 88-live-tax-rates --json url,title,body,baseRefName",
+    "description": "Create the pull request and read it back"
+   }
+  }
+ ],
+ "reply": "The PR is up: https://github.com/acme/checkout/pull/91, \"Charge sales tax at the zip code's rate from Taxo\", into `main`.\n\n**Check these before standup, especially if someone asks whether it's tested:**\n- **Tests didn't run here.** `TAXO_SANDBOX_KEY` isn't set, so the only test was skipped. The PR credits \"all green\" to your commit message rather than listing it as something I verified. If you have the output from your run, add it.\n- **Failures fall back silently.** Without `TAXO_KEY`, a $100 Ohio order for zip 43004 came to $105.75, the old state rate, where the sandbox test expects 7.75%. Confirm the key is set in production, or we keep undercharging with only a log line to show it.\n- **Orders need a zip.** An order without one now crashes `total()` with `KeyError`. I found no callers in this repo, so check that whatever builds orders sends it.\n- **A test was removed.** `tests/test_total.py` is deleted with no replacement, so `total()` has no test.\n\nI changed no code. The description includes `Fixes #88`, so merging will close the issue.",
+ "stderr": ""
+}

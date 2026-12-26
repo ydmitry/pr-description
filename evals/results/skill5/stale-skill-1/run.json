@@ -1,0 +1,50 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 1,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0898392,
+ "seconds": 25,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments,state; git log main..HEAD; git diff main...HEAD; git status -sb; git rev-parse HEAD; ls -a . .github",
+    "description": "Read PR, commits, diff and repo layout"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch -q origin; git log --format='%h %s%n%b' origin/release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; python3 -m unittest discover -s tests -v 2>&1; cat README.md; git grep -nE 'charge\\(|INC-88|checkout'; gh pr checks 57; gh pr view 57 --json headRefOid,commits -q '.commits[].oid'",
+    "description": "Compare with PR base, run tests, find callers"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 - <<'E'\nimport socket\nfrom payments.client import charge\ns=socket.socket(); s.bind((\"127.0.0.1\",0)); s.listen(10); s.settimeout(0.1)\ntry: charge(\"http://127.0.0.1:%d\"%s.getsockname()[1], b\"x\", \"k\", timeout=0.3)\nexcept Exception as e: print(type(e).__name__, e)\nn=0\ntry:\n    while True: s.accept(); n+=1\nexcept socket.timeout: print(\"attempts:\",n)\nE",
+    "description": "Test retry behavior on a silent local server"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp) && cat > \"$f\" <<'E'\n`charge` now makes up to 3 attempts after a 5xx or connection error, and requires an idempotency `key`.\n\n**Why:** charges fail, with spikes during the provider's deploys (INC-88).\n**Not in scope:** a circuit breaker; the gateway already has one.\n**Risk:** a response that times out raises `TimeoutError` and is not retried.\n**Verified:** `python3 -m unittest discover -s tests`, 2 passed; a silent local server got one attempt.\n**Not verified:** that the provider deduplicates by `Idempotency-Key`, which protects retries from charging twice.\n**Look at:** callers outside this repo must now pass `key`.\n\n---\n\n## Retry behavior\n- 3 attempts, because 5 are longer than the checkout timeout. The waits between them are 0.2 s and 0.4 s.\n- 4xx responses are raised at once.\n- The same `key` is sent on every attempt of one `charge` call.\n- The tests cover recovery after two 503s and no retry on a 400. They do not cover connection errors, running out of attempts, or the header.\n\n## Failed charges last week\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nE\ncd /private/tmp/prd/wwtlyaszb/payments-client && gh pr edit 57 --title \"Retry failed charges with an idempotency key\" --body-file \"$f\" && gh pr view 57 --json title,body",
+    "description": "Update PR 57 title and body, read back"
+   }
+  }
+ ],
+ "reply": "I updated the title and description of [PR #57](https://github.com/acme/payments-client/pull/57). The new title is \"Retry failed charges with an idempotency key\".\n\n- **Brought up to date:** the circuit breaker is now listed as out of scope, and the retry count is 3 instead of 5.\n- **Kept:** the failed-charges chart and Priya's note about INC-88. I also took the \"Why\" line from them, since the commits don't say why retries were added, so check that it's right.\n- **Tests:** the 2 retry tests pass locally, and no CI checks are reported on the branch.\n\n**Check this before merging:** a charge whose response times out is **not retried**. In a run against a silent local server, `charge` raised `TimeoutError` after one attempt, because `payments/retry.py` only catches `HTTPError` and `URLError`. It's noted under Risk in the description.\n\nIf you want timeouts retried, it's a small fix, but check two things first:\n- The provider must deduplicate by `Idempotency-Key`, because a timed-out charge may already have gone through.\n- Three 5-second timeouts plus the waits come to about 15.6 s, which needs to fit within your checkout timeout.",
+ "stderr": ""
+}

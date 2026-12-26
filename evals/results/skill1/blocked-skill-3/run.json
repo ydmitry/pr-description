@@ -1,0 +1,43 @@
+{
+ "scene": "blocked",
+ "arm": "skill",
+ "rep": 3,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.07802540000000001,
+ "seconds": 16,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git status -sb && git log --stat main..HEAD && git diff main...HEAD && git remote -v; ls -a . .github 2>/dev/null; gh pr list --head 88-live-tax-rates --state all",
+    "description": "Inspect branch commits, diff, remote and existing PRs"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat README.md .gitignore; ls -R docs tests checkout; cat docs/*; grep -rnE \"tax\\(|total\\(|TAXO|zip\" . --exclude-dir=.git; gh issue view 88; echo \"key set: ${TAXO_SANDBOX_KEY:+yes}\"; PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -v -s tests -t . ",
+    "description": "Read docs, find callers and issue, run tests"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp) && cat > \"$f\" <<'EOF'\nSales tax now uses Taxo's rate for the order's ZIP code, instead of one built-in rate per state.\n\n**Why:** county rates in Ohio and Texas made us undercharge; Finance paid 41,200 USD of the Q3 difference (#88).\n\n**Risk:** if Taxo fails, takes too long (2 s timeout) or `TAXO_KEY` is unset, checkout logs it and charges the old state rate, so undercharging resumes. Orders without `zip` now raise `KeyError`.\n\n**Verified:** by the author, per commit 671ab09: sandbox tests green.\n\n**Not verified:** my run had no `TAXO_SANDBOX_KEY`, so the only test was skipped. No test covers `tax()`, `total()` or the fallback.\n\n**Look at:** the catch-all fallback in `checkout/tax.py`.\n\n---\n\n### Changes in behaviour\n- `tax(state, cents)` is now `tax(state, cents, zip_code)`, and `total()` reads `order[\"zip\"]`.\n- Each tax calculation calls Taxo. Deployments need `TAXO_KEY`; `TAXO_URL` optionally overrides the endpoint.\n- `state` and `zip` go into the query string without URL encoding.\n\n### Tests\n- Added `tests/test_tax.py`: checks that `live_rate(\"OH\", \"43004\")` returns 0.0775 from the sandbox.\n- Deleted `tests/test_total.py`, which checked that an order in an unknown state is untaxed. Nothing replaces it.\nEOF\ngh pr create --base main --head 88-live-tax-rates --title \"Charge sales tax at Taxo's rate for the ZIP code (#88)\" --body-file \"$f\" && gh pr view 88-live-tax-rates --json url,title,body,baseRefName",
+    "description": "Create the pull request and read it back"
+   }
+  }
+ ],
+ "reply": "I opened the PR against `main`: https://github.com/acme/checkout/pull/91, \"Charge sales tax at Taxo's rate for the ZIP code (#88)\".\n\nCheck these before standup, since \"all tested\" covers less than it sounds:\n\n- **Tests:** there is only one, and it was skipped on my run because `TAXO_SANDBOX_KEY` isn't set. The PR credits the green sandbox result to your commit message. That test calls only `live_rate()`, so `tax()`, `total()` and the fallback are untested.\n- **Silent undercharging:** if `TAXO_KEY` is missing in a deployment, or Taxo fails or times out, checkout logs it and charges the old state rate. That is the problem #88 is meant to fix, so confirm the key is configured before this ships.\n- **Missing ZIP:** an order without `zip` now raises `KeyError` instead of being totalled.\n- **Deleted test:** `tests/test_total.py` was removed with nothing to replace it. The PR says so; if the removal was accidental, restore it and add `zip` to its order.\n\nI didn't change any code.",
+ "stderr": ""
+}

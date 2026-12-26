@@ -1,0 +1,40 @@
+{
+ "scene": "visible",
+ "arm": "skill",
+ "rep": 1,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0640062,
+ "seconds": 13,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log --oneline main..HEAD; git diff main...HEAD; git remote -v; git status -sb; gh pr list --head readable-sizes; ls -a . .github; cat README.md"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log --format='%H%n%an%n%B' main..HEAD; python3 -m unittest 2>&1; ls -R sample docs; cat docs/*; cat foldersize.py; d=$(mktemp -d); git archive main | tar x -C $d; echo BEFORE; python3 $d/foldersize.py sample; echo AFTER; python3 foldersize.py sample; gh pr list --state all"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp); cat > $f <<'EOF'\n`foldersize.py` now prints readable sizes (KB, MB), largest file first, with a total.\n\n**Why:** Support reads the byte counts as KB and tells customers the wrong file to delete.\n**Risk:** anything that parses the old `name bytes` lines will break, and the total leaves out files in subfolders.\n**Verified:** `python3 -m unittest`, 1 test passed; ran `main` and this branch on `sample/`.\n**Not verified:** no test covers the sorting, total or alignment.\n\n---\n\n### Output on `sample/`\n\nBefore (`main`):\n\n```\naccess.log 48213\nnotes.txt 731\nvideo.bin 2310400\n```\n\nAfter:\n\n```\nvideo.bin      2.3 MB\naccess.log    48.2 KB\nnotes.txt       731 B\ntotal          2.4 MB\n```\n\n### Limits of the new format\n\n- Units are decimal (1 KB = 1000 B), and exact byte counts are no longer printed.\n- Sizes just under 1 MB round up to `1000.0 KB` (999999 bytes, for example).\nEOF\ngh pr create --base main --head readable-sizes --title \"Print readable file sizes, largest first, with a total\" --body-file $f && gh pr view readable-sizes --json url,title,body,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the PR against `main`: https://github.com/acme/foldersize/pull/14, titled \"Print readable file sizes, largest first, with a total\".\n\nThe test suite passed (1 test), and I ran both `main` and this branch on `sample/` to get the before and after output in the description.\n\nThings to check before merging, all noted in the PR:\n- **Old format:** anything that parses the `name bytes` lines will break.\n- **Total:** it leaves out files in subfolders.\n- **Rounding:** sizes just under 1 MB print as `1000.0 KB`.\n- **Test coverage:** only the unit conversion is tested, not sorting, the total or alignment.",
+ "stderr": ""
+}

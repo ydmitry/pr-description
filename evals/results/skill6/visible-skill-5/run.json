@@ -1,0 +1,46 @@
+{
+ "scene": "visible",
+ "arm": "skill",
+ "rep": 5,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0769957,
+ "seconds": 19,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log --format='--- %h%n%B' main..HEAD && git diff main...HEAD && ls -a . .github; git remote -v; gh pr view --json number,title,body,baseRefName; gh repo view --json defaultBranchRef"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat README.md .gitignore foldersize.py; find docs sample -type f | xargs ls -l; python3 -m unittest -v 2>&1; echo '--- after'; python3 foldersize.py sample; echo '--- before'; d=$(mktemp -d); git show main:foldersize.py > $d/foldersize.py; python3 $d/foldersize.py sample; git status --short; git ls-remote origin; git log --oneline origin/main..HEAD"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat docs/try.md; e=$(mktemp -d); echo \"empty:\"; python3 foldersize.py $e; python3 -c 'from foldersize import human; print(human(999960), \"|\", human(5*10**9))'; git status --short"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp) && cat > $f <<'EOF'\n`foldersize.py` now prints readable sizes, largest file first, with a total at the end.\n\n**Why:** Support reads the byte counts as KB and tells customers the wrong file to delete.\n**Risk:** anything that parses the old `name bytes` lines, or expects name order, will break.\n**Verified:** `python3 -m unittest` passed (1 test); I compared output on `sample/` before and after.\n**Look at:** units are decimal (1 KB = 1000 B) and stop at MB.\n\n---\n\n## Before and after: `python3 foldersize.py sample`\n\nBefore:\n\n```text\naccess.log 48213\nnotes.txt 731\nvideo.bin 2310400\n```\n\nAfter:\n\n```text\nvideo.bin      2.3 MB\naccess.log    48.2 KB\nnotes.txt       731 B\ntotal          2.4 MB\n```\n\n## Edges of the unit formatting\n\n- 5,000,000,000 bytes prints as `5000.0 MB`, since there is no GB unit.\n- 999,960 bytes prints as `1000.0 KB` instead of `1.0 MB`, because the unit is chosen before rounding.\n- An empty folder prints only `total        0 B`.\n\nThe unit test covers `human()` for one value each in B, KB and MB. It does not cover ordering, column alignment or the total.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr create --base main --head readable-sizes --title \"Print readable file sizes, largest first, with a total\" --body-file $f && gh pr view readable-sizes --json url,title,body,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the PR and read it back to confirm it landed: https://github.com/acme/foldersize/pull/14\n\n**\"Print readable file sizes, largest first, with a total\"** (`readable-sizes` \u2192 `main`)\n\nIt explains why the change was made (Support was reading byte counts as KB), shows the output on `sample/` before and after, and reports that the one unit test passed.\n\nWorth a look before merging; all of these are noted in the PR, and I changed no code:\n\n- **Old format:** anything that parses the `name bytes` lines or relies on name order will break.\n- **Large files:** there is no GB unit, so 5,000,000,000 bytes prints as `5000.0 MB`.\n- **Rounding:** 999,960 bytes prints as `1000.0 KB` instead of `1.0 MB`.\n- **Test coverage:** the test covers only the unit formatting, not ordering, alignment or the total.",
+ "stderr": ""
+}

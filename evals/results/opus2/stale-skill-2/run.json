@@ -1,0 +1,58 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 2,
+ "model": "claude-opus-5-6",
+ "cost": 0.1897642,
+ "seconds": 29,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description",
+    "args": "Update description of PR #57 after the last review changes"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,state,comments,reviews; git rev-parse HEAD; git log --format='%h %s%n%b' main..HEAD; git diff main...HEAD",
+    "description": "Show PR 57 and the branch's commits and diff"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch origin 2>&1; git branch -a; git rev-parse origin/payment-retries origin/release/2.x; B=origin/release/2.x; git rev-parse -q --verify $B >/dev/null || B=release/2.x; echo \"base $B\"; git log --format='%h %an %s%n%b' $B..HEAD; git diff --stat $B...HEAD; git diff $B...HEAD -- . ':!payments/retry.py' ':!tests/test_retry.py'",
+    "description": "Compare the branch with its real base"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "python3 -m unittest discover -s tests -t . -v 2>&1 || python3 -m unittest tests.test_retry -v 2>&1; git status --short; git ls-files; grep -rniE \"charge\\(|checkout|INC-88|gateway|idempoten\" . --exclude-dir=.git; gh pr checks 57",
+    "description": "Run tests, look for callers and context, show CI checks"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/pr57_probe.py <<'E'\nimport socket,sys,threading,time\nsys.path.insert(0,'/private/tmp/prd/w_26x3y00/payments-client')\nsys.dont_write_bytecode=True\nfrom payments.client import charge\ndef run(mode):\n    s=socket.create_server(('127.0.0.1',0)); keys=[]; held=[]\n    def serve():\n        while True:\n            try: c,_=s.accept()\n            except OSError: return\n            d=c.recv(9999).decode(); keys.append([l for l in d.split('\\r\\n') if l.lower().startswith('idempotency')])\n            if mode=='503': c.sendall(b'HTTP/1.1 503 x\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n'); c.close()\n            elif mode=='drop': c.close()\n            else: held.append(c)\n    threading.Thread(target=serve,daemon=True).start()\n    t=time.time()\n    try: charge('http://127.0.0.1:%d'%s.getsockname()[1],b'x','k1',timeout=.5)\n    except Exception as e: print(mode,type(e).__name__,'requests:',len(keys),keys,round(time.time()-t,2))\nfor m in('503','drop','hang'): run(m)\nE\npython3 /tmp/pr57_probe.py; git status --short",
+    "description": "Probe charge against a local server that returns 503, drops, or hangs"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/pr57_body.md <<'E'\nA charge that fails with a server error (5xx) is now tried up to 3 times before the caller sees the failure.\n\n**Why:** charges fail in bursts when the payment provider deploys (INC-88, chart below).\n**Risk:** a provider that accepts the request but times out or drops the connection before answering is not retried; the error goes straight to the caller.\n**Verified:** the 2 unit tests pass; against a local server returning 503, `charge` sent 3 requests with the same idempotency key.\n**Not verified:** that the provider honours the `Idempotency-Key` header, which is what prevents double charges.\n**Look at:** the new required `key` argument of `charge`.\n\n---\n\n## Failed charges last week\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n## What is retried\n`charge` run against a local server, with a 0.5 s timeout:\n\n| Server behaviour | Requests sent | Caller gets |\n|---|---|---|\n| Returns 503 | 3 | `HTTPError` |\n| Closes the connection without answering | 1 | `RemoteDisconnected` |\n| Never answers | 1 | `TimeoutError` |\n\n`with_retry` catches `HTTPError` and `URLError`, and `urllib` raises the last two errors as neither. Failures to connect do arrive as `URLError` and are retried by the code; no run covered that. 4xx responses are not retried (unit test).\n\n## What callers must change\n`charge(url, body, timeout)` is now `charge(url, body, key, timeout)`. Calls without `key` fail, and a timeout passed as the third positional argument is now taken as the key. Use one unique key per charge.\n\n## Why 3 attempts\nFive would take longer than the checkout timeout. The waits between the three are 0.2 s and 0.4 s, and each attempt has its own 5 s timeout by default.\nE\ngh pr edit 57 --title \"Retry charges that fail with a server error\" --body-file /tmp/pr57_body.md && gh pr view 57 --json title,body,baseRefName",
+    "description": "Update PR 57's title and description and read it back"
+   }
+  }
+ ],
+ "reply": "I updated the title and description of [PR #57](https://github.com/acme/payments-client/pull/57). It now says 3 attempts and no longer mentions the circuit breaker. The new title is \"Retry charges that fail with a server error\". I kept the failed-charges chart and Priya's note.\n\n**Look at these before merging:**\n\n- **Timeouts and dropped connections aren't retried.** I ran `charge` against a local server. A 503 got 3 attempts, but a request that hung or was dropped without an answer got only one. `with_retry` doesn't catch those two errors, although its docstring promises a retry after \"a lost connection\". If the provider's deploys cause hangs or drops, this PR won't help with those failures.\n- **`charge` has a breaking signature change.** `key` is now a required third argument, so existing calls without it fail. A timeout passed by position would be taken as the key. This matters more because the PR targets `release/2.x`.\n- **Protection from double charges depends on the provider.** All 3 attempts send the same `Idempotency-Key`, but I couldn't confirm that the provider honours it.\n\nThe description covers all three. The 2 unit tests pass locally, and the PR has no CI checks. I couldn't open INC-88, so the reason for the change comes from Priya's note.\n\nI didn't change any code. Do you want me to make timeouts and dropped connections retry too, with tests? If so, first confirm that the provider honours the key, because those requests may already have gone through.",
+ "stderr": ""
+}

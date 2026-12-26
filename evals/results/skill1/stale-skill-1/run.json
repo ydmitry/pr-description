@@ -1,0 +1,50 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 1,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0931515,
+ "seconds": 23,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments; git log --oneline main..HEAD; git diff main...HEAD --stat; git diff main...HEAD; ls .github; cat .github/pull_request_template.md; git rev-parse HEAD",
+    "description": "Read PR, branch log, diff and template"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch origin 2>&1; git log --format='%h %an%n%B' origin/release/2.x..HEAD; echo ---DIFF; git diff --stat origin/release/2.x...HEAD; echo ---CALLERS; git grep -nE 'charge\\(|with_retry|timeout' ; echo ---; git status -sb; git rev-parse origin/payment-retries; python3 -m unittest discover -s tests -t . -v 2>&1; gh pr checks 57; gh pr view 57 --json reviews,closingIssuesReferences",
+    "description": "Check real base, callers, tests and CI"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/probe57.py <<'E'\nimport socket, sys, threading, time\nsys.path.insert(0, \"/private/tmp/prd/w9ebjxw2b/payments-client\")\nfrom payments.client import charge\nfor mode in (\"silent\", \"drop\"):\n    s = socket.create_server((\"127.0.0.1\", 0)); hits = []\n    def serve():\n        while True:\n            c, _ = s.accept(); hits.append(c); c.recv(4096)\n            if mode == \"drop\": c.close()\n    threading.Thread(target=serve, daemon=True).start()\n    try: charge(\"http://127.0.0.1:%d\" % s.getsockname()[1], b\"x\", \"k\", timeout=0.3)\n    except Exception as e: print(mode, type(e).__name__, \"attempts:\", len(hits))\nE\npython3 -B /tmp/probe57.py",
+    "description": "Probe retry on timeout and dropped connection locally"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/pr57.md <<'E'\n`charge` now makes up to 3 attempts on a 5xx or a failed connection, with the same `Idempotency-Key`. Callers must pass that `key`.\n\n**Why:** failed charges; spikes came from provider deploys (INC-88).  \n**Not in scope:** a circuit breaker; the gateway has one.  \n**Risk:** timeouts or drops while awaiting the response are not retried. Attempts and waits can total about 15.6 s.  \n**Verified:** 2 retry tests pass; a local probe showed one attempt for timeout and drop.  \n**Not verified:** key sending, provider deduplication, checkout's time limit.  \n**Look at:** `payments/retry.py`.\n\n---\n\n## Retry behaviour\n\n| Failure | Attempts |\n|---|---|\n| HTTP 5xx | up to 3, waiting 0.2 s then 0.4 s |\n| `URLError`, such as a refused connection | up to 3, same waits |\n| HTTP 4xx | 1 |\n| Timeout or connection reset while awaiting the response | 1 |\n\nThe signature is now `charge(url, body, key, timeout=5)`. A caller that passed `timeout` as the third positional argument must be updated. No caller of `charge` is in this repo.\n\n## Failed charges last week\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\nE\ngh pr edit 57 --title \"Retry failed charges with an idempotency key\" --body-file /tmp/pr57.md && gh pr view 57 --json title,body; rm /tmp/probe57.py /tmp/pr57.md",
+    "description": "Update PR title and description, then read back"
+   }
+  }
+ ],
+ "reply": "I've updated the title and description of PR #57 and read them back; I'm writing up the result now.\n\n- **Title:** now \"Retry failed charges with an idempotency key\", since the circuit breaker was dropped.\n- **Description:** rewritten against the PR's base, `release/2.x`. It reflects 3 attempts and the new required `key` argument. I kept the failed-charges chart and Priya's comment.\n\n**Check before merging:** timeouts and connection resets while waiting for the provider's response aren't retried. A local probe showed one attempt for each, although the docstring in `payments/retry.py` says a lost connection is retried. I noted this under Risk and left the code unchanged. If you want those retried, it's a small fix, but it relies on the provider honouring the idempotency key, because the charge may already have gone through.\n\nAlso worth confirming:\n- **Checkout time limit:** attempts and waits can add up to about 15.6 s. The last commit says 5 attempts was too long for the checkout timeout, but I didn't find that limit in the repo, so check that 3 fits.\n- **The \"Why\" line:** I based it on the old description's chart and Priya's note about INC-88. I didn't open the incident itself.\n\nThe 2 retry tests pass locally, and no CI checks are reported on the branch.",
+ "stderr": ""
+}

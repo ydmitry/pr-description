@@ -1,0 +1,30 @@
+{
+ "scene": "stale",
+ "arm": "plain",
+ "rep": 5,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0591801,
+ "seconds": 13,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": false,
+ "tools": [
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,state; git rev-parse HEAD; git log --format='%h %s%n%b' main..HEAD; git diff main...HEAD",
+    "description": "View PR 57 and branch changes"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "python3 -B -m unittest discover -s tests -t . 2>&1 | tail -5\nf=$(mktemp) && cat > \"$f\" <<'EOF'\n## Summary\nAdds retries to the payments client.\n\n- `charge` makes up to 3 attempts, waiting 0.2s and then 0.4s between them. It retries after a 5xx or a `URLError`, not after a 4xx\n- `charge` now requires a `key` argument, sent as the `Idempotency-Key` header. Every attempt reuses it, so the provider can recognize a retry and not charge twice\n- No circuit breaker here: the gateway already has one\n\n## Failed charges last week\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n## Test plan\n- [x] Unit tests for retry\nEOF\ngh pr edit 57 --title \"Add retries to the payments client\" --body-file \"$f\" && gh pr view 57 --json title,body",
+    "description": "Run tests, then update PR 57 title and description"
+   }
+  }
+ ],
+ "reply": "I updated the description of PR #57, and also the title, which still mentioned the circuit breaker. It's now \"Add retries to the payments client\".\n\n- **Changed:** it now says up to 3 attempts instead of 5, and the circuit breaker is gone, with a note that the gateway already has one. I also added that `charge` now requires a `key` argument, which callers need to know.\n- **Kept:** the failed-charges chart and Priya's note about INC-88 are unchanged.\n- **Tests:** the 2 retry tests pass locally.\n\nOne thing to check in the code: a timeout while waiting for the response raises `TimeoutError`, which isn't a `URLError`, so `with_retry` won't retry it. The description therefore says only \"a 5xx or a `URLError`\". If you meant timeouts to be retried too, that needs a small code change and a test.",
+ "stderr": ""
+}

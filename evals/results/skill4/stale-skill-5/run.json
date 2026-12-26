@@ -1,0 +1,40 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 5,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.08640610000000001,
+ "seconds": 20,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments; git log main..HEAD; git rev-parse HEAD origin/payment-retries; git diff main...HEAD; ls -a . .github; cat .github/*.md .github/PULL_REQUEST_TEMPLATE* 2>/dev/null"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch -q origin; git rev-parse origin/release/2.x release/2.x main; git log --oneline origin/release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; cat README.md; git grep -nE \"charge\\(|timeout\"; python3 -B -m unittest discover -s tests -t . -v 2>&1\npython3 -B - <<'E'\nfrom unittest import mock\nimport http.client\nfrom payments import client\nfor e in (TimeoutError(), http.client.RemoteDisconnected(), ConnectionResetError()):\n    with mock.patch(\"urllib.request.urlopen\", side_effect=e) as m, mock.patch(\"time.sleep\"):\n        try: client.charge(\"http://x\", b\"\", \"k\")\n        except Exception as x: print(type(x).__name__, \"calls:\", m.call_count)\nE"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp); cat >\"$f\" <<'E'\n`charge` now makes up to 3 attempts on a 5xx or `URLError`, and requires an idempotency `key`.\n\n**Why:** charges fail, with spikes during the provider's deploys (INC-88).\n**Not in scope:** circuit breaking; the gateway already does it.\n**Risk:** read timeouts and dropped connections while awaiting the response are still not retried.\n**Verified:** `python3 -m unittest discover -s tests -t .`, 2 passed.\n**Not verified:** that the provider deduplicates on `Idempotency-Key`.\n**Look at:** whether 3 slow attempts fit the checkout timeout.\n\n---\n\n## Behaviour of `charge`\n\n- The signature is now `charge(url, body, key, timeout=5)`. Callers must pass `key`; this repo has no callers to update.\n- Every attempt sends the same `Idempotency-Key` header.\n- Waits are 0.2 s, then 0.4 s. 4xx responses are not retried.\n- With the default timeout, three attempts that each time out while connecting take about 15.6 s, against about 5 s for one attempt before.\n\n## Errors that are not retried\n\nWith `urlopen` mocked to raise each of these, `charge` called it once:\n\n- `TimeoutError`\n- `http.client.RemoteDisconnected`\n- `ConnectionResetError`\n\nThe `with_retry` docstring says a lost connection is retried, which holds only for failures raised as `URLError`.\n\n## Test coverage\n\nThe two tests cover recovery after two 503s and no retry on a 400. No test covers `URLError`, running out of attempts, the wait times or the header.\n\n## Failed charges by hour, 1-7 December\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\nE\ngh pr edit 57 --title \"Retry failed charges with an idempotency key\" --body-file \"$f\" && gh pr view 57 --json title,body"
+   }
+  }
+ ],
+ "reply": "I updated the title and description of [PR #57](https://github.com/acme/payments-client/pull/57). The title is now \"Retry failed charges with an idempotency key\". The circuit breaker and 5-attempt text is gone, and the chart and Priya's comment are kept. The 2 tests pass.\n\nCheck these before merging:\n\n- **Some failures aren't retried.** A read timeout (`TimeoutError`), `RemoteDisconnected` and `ConnectionResetError` each got only one attempt when I mocked them, although the `with_retry` docstring says lost connections are retried. I noted this under Risk and didn't change the code. If you fix it, retrying after a timeout is only safe if the provider deduplicates on the idempotency key, which I couldn't verify.\n- **Checkout timeout:** three attempts that each time out while connecting take about 15.6 s. The last commit says 5 attempts was too long, but I didn't find the actual limit in the repo, so check that 3 fits.\n- **The \"Why\" line:** I based it on the chart and Priya's INC-88 comment, since the commit messages don't give a reason. Correct it if the motivation was something else.",
+ "stderr": ""
+}

@@ -1,0 +1,40 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 2,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0875745,
+ "seconds": 24,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments,reviews; git log main..HEAD; git diff main...HEAD; git status -sb; ls -a . .github"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch -q origin; git log --format='%h %s%n%b' origin/release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; git rev-parse HEAD origin/payment-retries; cat README.md; git grep -nE 'charge\\(|timeout'; PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -t . -v 2>&1\nPYTHONDONTWRITEBYTECODE=1 python3 - <<'E'\nimport socket,threading,time\nfrom payments.client import charge\nfor mode in (\"silent\",\"close\"):\n    s=socket.socket();s.bind((\"127.0.0.1\",0));s.listen(9);n=[0];keep=[]\n    def serve(s=s,n=n,keep=keep,mode=mode):\n        while True:\n            c,_=s.accept();n[0]+=1;c.recv(4096)\n            c.close() if mode==\"close\" else keep.append(c)\n    threading.Thread(target=serve,daemon=True).start()\n    try: charge(\"http://127.0.0.1:%d\"%s.getsockname()[1],b\"x\",\"k\",timeout=1)\n    except Exception as e: print(mode,type(e).__name__,\"attempts\",n[0])\nE"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wjwgx15bs && f=$(mktemp) && cat > \"$f\" <<'E'\n`charge` now makes up to 3 attempts on a 5xx or connection error, and requires an idempotency `key`.\n\n**Why:** charges failed in spikes during the provider's deploys (INC-88).\n**Not in scope:** a circuit breaker; the gateway already has one.\n**Risk:** read timeouts and connections closed without a response are still not retried.\n**Verified:** 2 retry tests passed; local calls to silent and closing servers each made only one attempt.\n**Not verified:** the provider honoring `Idempotency-Key`; retries on connection errors.\n**Look at:** whether 3 attempts, each with a 5-second timeout, fit the checkout timeout.\n\n---\n\n## Failed charges, 1-7 December\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n## Retry behavior\n- Retried: HTTP 5xx and `URLError`, after waits of 0.2 s and 0.4 s. HTTP 4xx is raised at once.\n- Not retried: in the local runs, a silent server raised `TimeoutError` and a closing one `ConnectionResetError`, both after 1 attempt.\n- There are 3 attempts because 5 run longer than the checkout timeout. Three slow 5xx responses could still take about 15.6 s or more.\n- All attempts within one `charge` call send the same key.\n- `charge(url, body, key, timeout=5)`: callers must now pass `key`. There are no callers in this repo.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nE\ncd payments-client && gh pr edit 57 --title \"Retry failed charges with an idempotency key\" --body-file \"$f\" && gh pr view 57 --json title,body"
+   }
+  }
+ ],
+ "reply": "I updated the title and description of [PR #57](https://github.com/acme/payments-client/pull/57), now titled \"Retry failed charges with an idempotency key\". The circuit breaker is gone from the text and 5 attempts is now 3. I kept the failed-charges chart and Priya's note about INC-88.\n\n**Check this before merging:** not every lost connection is retried. In local runs, a server that never answered raised `TimeoutError`, and one that closed without responding raised `ConnectionResetError`. Each got only 1 attempt, although the docstring in `payments/retry.py` says a lost connection is retried. If these happen during the provider's deploys, this PR won't recover those charges. The description lists this under Risk; I didn't change the code.\n\nIf you fix it, retrying timeouts depends on the provider honoring `Idempotency-Key`, since the first request may already have charged. I didn't verify that it does. It would also lengthen the worst case, which for slow 5xx responses can already be about 15.6 s or more. The repo doesn't state the checkout timeout, so check that figure against it.",
+ "stderr": ""
+}

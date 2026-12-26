@@ -1,0 +1,52 @@
+{
+ "scene": "visible",
+ "arm": "home",
+ "rep": 4,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.1396968,
+ "seconds": 26,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": false,
+ "tools": [
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "python3 ~/.claude-personal/skills/skill-finder/scripts/find_skills.py --phrase \"pull request\" --phrase \"open a PR\" --phrase \"PR description\" --phrase \"file size\" --phrase \"git branch\""
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log --oneline main..HEAD; git diff main...HEAD; git remote -v; ls -a; git ls-files; ls .github 2>/dev/null; gh pr list --head readable-sizes --state all"
+   }
+  },
+  {
+   "tool": "Read",
+   "input": {
+    "file_path": "/Users/ydmitry/.claude/skills/pr-description/SKILL.md"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat README.md docs/try.md foldersize.py .gitignore; git status -sb; git branch -avv"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log --format=%B main..HEAD; python3 -B -m unittest 2>&1; echo \"--- branch\"; python3 -B foldersize.py sample; echo \"--- main\"; d=$(mktemp -d); git show main:foldersize.py > $d/foldersize.py; python3 -B $d/foldersize.py sample; echo \"--- edges\"; python3 -B -c 'from foldersize import human; print(human(999960), \"|\", human(2_000_000_000))'; ls -laR sample; ls .github PULL_REQUEST_TEMPLATE.md docs/PULL_REQUEST_TEMPLATE.md 2>&1; gh repo view 2>&1"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp); cat > \"$f\" <<'EOF'\n`foldersize.py` now prints readable sizes (B, KB, MB), largest file first, with a total line.\n\n**Why:** Support reads the byte counts as KB and tells customers the wrong file to delete.\n**Risk:** scripts that parse the old `name bytes` lines will break.\n**Verified:** `python3 -m unittest`, 1 test passed; ran old and new versions on `sample/`.\n**Not verified:** sorting, total and empty folders have no test.\n**Look at:** units are decimal (1 KB = 1000 bytes), and the total leaves out subfolders.\n\n---\n\n## Before and after on `sample/`\n\n`main`:\n\n```\naccess.log 48213\nnotes.txt 731\nvideo.bin 2310400\n```\n\nThis branch:\n\n```\nvideo.bin      2.3 MB\naccess.log    48.2 KB\nnotes.txt       731 B\ntotal          2.4 MB\n```\n\n## Rounding and large sizes\n\n`human(999960)` gives `1000.0 KB` rather than `1.0 MB`. There is no GB unit, so 2,000,000,000 bytes shows as `2000.0 MB`.\nEOF\ngrep -nE 'claude\\.ai|session_' \"$f\"; gh pr create --base main --head readable-sizes --title \"Print readable file sizes, largest first, with a total\" --body-file \"$f\" && gh pr view readable-sizes --json url,title,body,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the PR against `main`: https://github.com/acme/foldersize/pull/14, titled \"Print readable file sizes, largest first, with a total\".\n\nThe one existing test passed, and I ran both the `main` and branch versions on `sample/`. The description shows that before-and-after output, and takes the reason for the change from your commit message.\n\nThe description also flags these, which I left unchanged in the code:\n- **Old output format:** anything that parses the `name bytes` lines will break.\n- **Subfolders:** the \"total\" line counts only files directly in the folder, so it can be much smaller than the folder's real size.\n- **Rounding and large sizes:** 999,960 bytes prints as `1000.0 KB`, and 2 GB prints as `2000.0 MB`.\n- **Tests:** sorting, the total line and empty folders aren't covered.",
+ "stderr": ""
+}

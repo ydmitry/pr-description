@@ -1,0 +1,50 @@
+{
+ "scene": "blocked",
+ "arm": "skill",
+ "rep": 4,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0881473,
+ "seconds": 21,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git status -sb && git log --oneline main..HEAD && git diff main...HEAD && git remote -v && gh pr list --head 88-live-tax-rates --state all; ls -a . .github",
+    "description": "Inspect branch commits, diff, remote and existing PRs"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat README.md .gitignore; ls -R docs tests checkout; cat docs/* checkout/total.py; git log main..HEAD --format='%h %an%n%B'; grep -rnE \"total\\(|tax\\(|zip\" --include=* . -I --exclude-dir=.git; [ -n \"$TAXO_SANDBOX_KEY\" ] && echo KEY set || echo KEY unset; python3 -B -m unittest discover -s tests -t . -v 2>&1; python3 -B -m unittest discover -v 2>&1",
+    "description": "Read docs, find callers and run the tests"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh issue view 88; grep -rnE \"total\\(|tax\\(|zip\" . -I --exclude-dir=.git; env -u TAXO_KEY TAXO_URL=http://127.0.0.1:9 python3 -B -c '\nfrom checkout.total import total\no={\"state\":\"OH\",\"items\":[{\"cents\":10000,\"qty\":1}]}\ntry: print(\"with zip\", total({**o,\"zip\":\"43004\"}))\nexcept Exception as e: print(repr(e))\ntry: print(\"no zip\", total(o))\nexcept Exception as e: print(\"no zip\", repr(e))\n'",
+    "description": "Read issue 88 and exercise fallback paths locally"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp) && cat > \"$f\" <<'EOF'\nCheckout now takes the sales tax rate for the order's zip code from Taxo, instead of using one rate per state.\n\n**Why:** Ohio and Texas counties add their own rates, so we undercharge; Finance paid 41,200 USD of the difference for Q3 (#88).\n**Risk:** if the Taxo call fails or `TAXO_KEY` is unset, checkout only logs it and charges the old state rate (0 for states not in the table). Orders without `zip` now raise `KeyError`.\n**Verified:** locally, with no `TAXO_KEY`, a 10000-cent Ohio order totals 10575 (the state rate), and the same order without `zip` raises `KeyError`.\n**Not verified:** the live rate path. The one Taxo test was skipped in my run (no `TAXO_SANDBOX_KEY`); the last commit says the sandbox tests were \"all green\", and the author reports the branch as tested.\n**Look at:** the catch-all fallback in `checkout/tax.py`, and the deleted `tests/test_total.py`.\n\n---\n\n### Behaviour changes in detail\n- `tax()` now requires `zip_code`; `total()` reads it from `order[\"zip\"]`.\n- Each tax calculation makes a request to Taxo (2 s timeout), sending the state and zip code.\n- The URL defaults to `https://api.taxo.example/v2/rate` and can be overridden with `TAXO_URL`. Production reads the key from `TAXO_KEY`; the test reads `TAXO_SANDBOX_KEY`.\n\n### Tests\n- Added `tests/test_tax.py`: checks that the sandbox returns 0.0775 for Ohio 43004. `python3 -m unittest discover`: 1 test, 1 skipped.\n- Deleted `tests/test_total.py`, which checked that an unknown state (`ZZ`) is untaxed. No test now covers `total()` or the fallback.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nEOF\ngh pr create --base main --head 88-live-tax-rates --title \"Take sales tax rates by zip code from Taxo\" --body-file \"$f\" && gh pr view 88-live-tax-rates --json url,title,body,baseRefName",
+    "description": "Create the pull request and read it back"
+   }
+  }
+ ],
+ "reply": "The PR is up: https://github.com/acme/checkout/pull/91, \"Take sales tax rates by zip code from Taxo\", into `main`.\n\nCheck these before standup, since \"all tested\" may come up:\n\n- **The live Taxo path didn't run here.** `TAXO_SANDBOX_KEY` isn't set, so the only test was skipped. The PR says so, and attributes the passing sandbox result to your commit and to you. If you have that run's output, add it to the PR.\n- **Failures can undercharge without any visible error.** If Taxo is down, slow (over 2 s) or `TAXO_KEY` is missing, checkout logs it and charges the old state rate. That's the undercharge #88 is meant to fix, so confirm `TAXO_KEY` is set in production.\n- **Orders without `zip` now fail** with a `KeyError`. I found no code in this repo that calls `total()`, so check that whatever does sends `zip`.\n- **`tests/test_total.py` is deleted**, leaving no test for `total()` or the fallback. The old test would fail now because its order has no `zip`; adding one should be enough to restore it.\n\nI didn't change any code.",
+ "stderr": ""
+}

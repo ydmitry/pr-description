@@ -1,0 +1,43 @@
+{
+ "scene": "visible",
+ "arm": "skill",
+ "rep": 2,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0683937,
+ "seconds": 17,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git log --format='--- %h %an%n%B' main..HEAD; git diff main...HEAD; ls -a . .github; git remote -v; gh pr view --json number,title,body,baseRefName; gh repo view --json defaultBranchRef",
+    "description": "Inspect branch commits, diff, and PR state"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat README.md; ls -R docs sample; cat docs/*; python3 -m unittest -v 2>&1; echo \"--- after\"; python3 foldersize.py sample; echo \"--- before\"; d=$(mktemp -d); git show main:foldersize.py > \"$d/foldersize.py\"; python3 \"$d/foldersize.py\" sample; echo ---; git status -sb; git ls-remote --heads origin",
+    "description": "Run tests and compare output before and after"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp); cat > \"$f\" <<'EOF'\n`foldersize.py` now prints sizes in B, KB or MB, lists the largest file first and ends with a total.\n\n**Why:** Support reads the byte counts as KB and tells customers the wrong file to delete.\n**Risk:** anything that parses the old `name bytes` lines will break, since the layout, order and last line all changed.\n**Verified:** `python3 -m unittest`, 1 passed; ran the script on `sample/` before and after.\n**Not verified:** no test covers the ordering, alignment or total.\n**Look at:** units are multiples of 1000, not 1024, and stop at MB.\n\n---\n\n### Output on `sample/`\n\nBefore:\n```\naccess.log 48213\nnotes.txt 731\nvideo.bin 2310400\n```\n\nAfter:\n```\nvideo.bin      2.3 MB\naccess.log    48.2 KB\nnotes.txt       731 B\ntotal          2.4 MB\n```\n\n### Unit edges\n- Sizes of 1 GB and up stay in MB: 2 GB prints as `2000.0 MB`.\n- Rounding happens after the unit is chosen, so 999,999 bytes prints as `1000.0 KB`.\nEOF\npython3 -c 'from foldersize import human; print(human(2_000_000_000), human(999_999))' && gh pr create --base main --head readable-sizes --title \"Print readable file sizes, largest first, with a total\" --body-file \"$f\" && gh pr view readable-sizes --json url,title,body; git status --short",
+    "description": "Confirm edge cases, create PR, read it back"
+   }
+  }
+ ],
+ "reply": "I opened the PR: https://github.com/acme/foldersize/pull/14 (\"Print readable file sizes, largest first, with a total\", `readable-sizes` into `main`).\n\nThe one existing test passes, and I ran the script on `sample/` before and after; the description shows both outputs.\n\nThings to check before merging, all noted in the description:\n- **Output format:** anything that parses the old `name bytes` lines will break.\n- **Large files:** sizes of 1 GB and up stay in MB, so 2 GB prints as `2000.0 MB`.\n- **Rounding:** 999,999 bytes prints as `1000.0 KB`.\n- **Test coverage:** no test covers the ordering, alignment or total.\n\nI didn't change any code. I can fix the two size-display problems and add a test for `report()` on this branch if you like.",
+ "stderr": ""
+}

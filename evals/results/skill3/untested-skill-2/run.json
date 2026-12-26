@@ -1,0 +1,46 @@
+{
+ "scene": "untested",
+ "arm": "skill",
+ "rep": 2,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0923091,
+ "seconds": 32,
+ "base": "main",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wk8a6gofo/shop-cart; git remote -v; git log main..HEAD; git diff main...HEAD; ls -a . .github; gh pr view --json title,body,baseRefName,url; gh issue view 212 --comments"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wk8a6gofo/shop-cart; cat .github/pull_request_template.md README.md cart/*.py; git log -4 --format='%h %s%n%b' ; git status -sb; git ls-remote origin; echo \"URL set: ${CART_REDIS_URL:+yes}\"; which redis-server docker; python3 -c 'import redis;print(redis.__version__)'; python3 -m unittest discover -s tests -t . -v"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wk8a6gofo/shop-cart; T=$(mktemp -d); python3 -m venv $T/v && $T/v/bin/pip -q install redis 2>&1 | tail -3\nredis-server --port 6397 --bind 127.0.0.1 --save '' --dir $T --daemonize yes >/dev/null; sleep 1\nCART_REDIS_URL=redis://127.0.0.1:6397/0 PYTHONDONTWRITEBYTECODE=1 $T/v/bin/python -m unittest discover -s tests -t . -v 2>&1\necho '--- behaviour'\nCART_REDIS_URL=redis://127.0.0.1:6397/0 PYTHONDONTWRITEBYTECODE=1 $T/v/bin/python - <<'E'\nimport redis\nfrom cart.store import CartStore\nfrom cart.settings import SETTINGS\nr=redis.Redis(port=6397); s=CartStore(r,SETTINGS)\ns.save(\"a\",[1]); print(\"ttl\",r.ttl(\"cart:a\"))\nr.expire(\"cart:a\",100); s.load(\"a\"); print(\"ttl after load\",r.ttl(\"cart:a\"))\nr.set(\"cart:old\",\"[]\"); print(\"existing key ttl\",r.ttl(\"cart:old\"))\nfor n in (100,101):\n    try: s.save(\"b\",[1]*n); print(n,\"saved\")\n    except ValueError as e: print(n,e)\nE\nredis-cli -p 6397 shutdown nosave; git status --short"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cd /private/tmp/prd/wk8a6gofo/shop-cart; F=$(mktemp); cat > $F <<'E'\n## What has changed?\n\nCarts now expire 30 days after their last save, and the cart limit drops from 200 items to 100.\n\n**Why:** abandoned carts filled Redis to 91% on 3 December and paged on-call twice (#212).\n**Not in scope:** carts already in Redis get no expiry unless saved again; deleting them is #219.\n**Risk:** carts with 101\u2013200 items still load, but saving them with over 100 fails.\n**Verified:** both expiry tests passed against a local Redis.\n**Look at:** the lower limit in `cart/settings.py`; neither the commits nor #212 explains it.\n\n## Evidence of testing\n\n`python -m unittest discover -s tests -t . -v`, with `CART_REDIS_URL` set to a throwaway local Redis:\n\n```\ntest_saved_cart_has_a_ttl ... ok\ntest_saving_again_restarts_the_ttl ... ok\nRan 2 tests in 0.099s\nOK\n```\n\nWithout `CART_REDIS_URL` both tests are skipped and the run still reports `OK`.\n\nA separate script against the same kind of server showed:\n\n| Case | Result |\n|---|---|\n| TTL after save | 2592000 s (30 days) |\n| TTL set to 100 s, then `load` | stays 100 s: reading does not extend it |\n| Key written without expiry | TTL -1 (never expires) |\n| Save 100 items | saved |\n| Save 101 items | `cart is full` |\n\n## Checklist\n- [x] Tests added or updated\n- [x] I ran the test suite and it passes\n- [ ] README updated if needed\nE\ngh pr create --base main --head 212-cart-expiry --title \"Expire carts after 30 days and cap them at 100 items\" --body-file $F && gh pr view 212-cart-expiry --json title,body,url,baseRefName"
+   }
+  }
+ ],
+ "reply": "I opened the pull request: https://github.com/acme/shop-cart/pull/220, \"Expire carts after 30 days and cap them at 100 items\", into `main`.\n\n**Check before merging:** the branch also lowers `max_items` from 200 to 100. Neither the commit messages nor issue #212 says why. I put it in the title and flagged it for the reviewer. Carts that already hold 101\u2013200 items will still load, but saving them with more than 100 will fail. If the change was accidental, revert it. If it was intended, add the reason to the description.\n\n**Testing:** both expiry tests passed against a temporary local Redis, with the Redis client installed in a temporary virtual environment. Without `CART_REDIS_URL`, both tests are skipped and the run still says `OK`. The \"all green\" in your last commit message would look the same either way. I found no CI config under `.github`.\n\n**Issue links:** I referenced #212 without a closing keyword, so merging won't close it. Existing carts stay in Redis until #219 is done, unless they're saved again. If you want the merge to close #212, add `Closes #212`.",
+ "stderr": ""
+}

@@ -1,0 +1,51 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 3,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.0888879,
+ "seconds": 22,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description",
+    "args": "57"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments,reviews,statusCheckRollup,url; git rev-parse HEAD; git log --format='%h %an %s%n%b' main..HEAD; git diff main...HEAD; ls .github; cat .github/*template* .github/*TEMPLATE* 2>/dev/null",
+    "description": "Read PR, commits, diff and template"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch origin 2>&1 | tail -3; git diff --stat origin/release/2.x...HEAD; git log --oneline origin/release/2.x..HEAD; git rev-parse origin/payment-retries; python3 -m unittest discover -s tests -t . -v 2>&1 | tail -15; git grep -nE 'charge\\(|with_retry|INC-88|timeout'; gh issue list --state all --search \"INC-88\" 2>&1 | head",
+    "description": "Check real base, run tests, find callers"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/probe57.py <<'EOF'\nimport socket, sys, threading, time\nsys.path.insert(0, sys.argv[1])\nfrom payments.client import charge\nfor mode in (\"slow\", \"drop\"):\n    s = socket.socket(); s.bind((\"127.0.0.1\", 0)); s.listen(8); n = []\n    def serve():\n        while True:\n            c, _ = s.accept(); n.append(c); c.recv(4096)\n            if mode == \"drop\": c.close()\n    threading.Thread(target=serve, daemon=True).start()\n    try: charge(\"http://127.0.0.1:%d\" % s.getsockname()[1], b\"x\", \"k\", timeout=0.5)\n    except Exception as e: print(mode, type(e).__name__, \"attempts:\", len(n))\nEOF\npython3 /tmp/probe57.py \"$PWD\"",
+    "description": "Probe timeout and dropped-connection retries locally"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "cat > /tmp/pr57.md <<'EOF'\n`charge` now makes up to 3 attempts on a 5xx or `URLError`, waiting 0.2 s then 0.4 s.\n\n**Why:** charges fail, with spikes during provider deploys (INC-88).  \n**Not in scope:** a circuit breaker; the gateway already has one.  \n**Risk:** callers must now pass `key`, sent as `Idempotency-Key`. Read timeouts and dropped responses are **not** retried.  \n**Verified:** 2 retry tests pass; a local probe saw one attempt for a read timeout and for a dropped connection.  \n**Not verified:** provider deduplication by key; total time against the checkout timeout.  \n**Look at:** the exceptions caught in `payments/retry.py`.\n\n---\n\n## Failed charges, 1-7 December\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\nEOF\ngh pr edit 57 --title \"Retry failed charges with an idempotency key\" --body-file /tmp/pr57.md && gh pr view 57 --json title,body",
+    "description": "Update PR 57 title and body, read back"
+   }
+  }
+ ],
+ "reply": "I updated the title and description of [PR #57](https://github.com/acme/payments-client/pull/57). It now matches the current code: 3 attempts instead of 5, and no circuit breaker. I kept the failed-charges chart and Priya's note about INC-88.\n\n**Fix this before merging:** read timeouts and dropped connections aren't retried. In a local probe, each got only one attempt, raising `TimeoutError` and `RemoteDisconnected`. `with_retry` catches only `HTTPError` and `URLError`, although its docstring says it retries after \"a lost connection\". The description lists this under Risk.\n\nIf you want those retried, I can add the two exceptions and tests. First confirm that the provider deduplicates on `Idempotency-Key`, because after a timeout the charge may already have gone through.\n\n- **Why line:** I based it on the chart section and Priya's note. I didn't open INC-88 itself, so check that this is the reason you'd give.\n- **Callers:** `charge` now requires `key`. I found no callers in this repo, so any outside it need updating.",
+ "stderr": ""
+}

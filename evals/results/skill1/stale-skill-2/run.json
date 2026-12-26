@@ -1,0 +1,46 @@
+{
+ "scene": "stale",
+ "arm": "skill",
+ "rep": 2,
+ "model": "claude-sonnet-5-6",
+ "cost": 0.09302820000000002,
+ "seconds": 23,
+ "base": "release/2.x",
+ "posted": true,
+ "exit": 0,
+ "skill_used": true,
+ "tools": [
+  {
+   "tool": "Skill",
+   "input": {
+    "skill": "prkit:pr-description"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "gh pr view 57 --json title,body,baseRefName,headRefName,headRefOid,comments,reviews; git log --format='%h %an %s%n%b' main..HEAD; git diff main...HEAD; git rev-parse HEAD; ls; ls .github; cat .github/*.md .github/PULL_REQUEST_TEMPLATE* 2>/dev/null"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "git fetch origin 2>&1; git log --format='%h %an %s%n%b' origin/release/2.x..HEAD; git diff --stat origin/release/2.x...HEAD; git status -sb; git rev-parse origin/payment-retries; python3 -m unittest discover -v 2>&1; grep -rnE \"charge\\(|timeout|INC-88\" . --exclude-dir=.git; cat README.md; gh pr checks 57; gh pr view 57 --json headRefOid,closingIssuesReferences,url"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 - <<'E'\nimport socket,threading,time\nfrom payments import client\nfor mode in (\"silent\",\"close\"):\n    s=socket.socket(); s.bind((\"127.0.0.1\",0)); s.listen(8); hits=[]\n    def serve():\n        keep=[]\n        while True:\n            c,_=s.accept(); hits.append(1); c.recv(4096)\n            if mode==\"close\": c.close()\n            else: keep.append(c)\n    threading.Thread(target=serve,daemon=True).start()\n    try: client.charge(\"http://127.0.0.1:%d/\"%s.getsockname()[1],b\"x\",\"k\",timeout=0.5)\n    except Exception as e: print(mode,type(e).__name__,\"attempts\",len(hits))\nE"
+   }
+  },
+  {
+   "tool": "Bash",
+   "input": {
+    "command": "f=$(mktemp); cat >\"$f\" <<'E'\n`charge` now makes up to 3 attempts after a 5xx or a failure to connect or send, waiting 0.2 s, then 0.4 s. It now requires an idempotency `key`, sent as `Idempotency-Key`.\n\n**Why:** charges were failing; see the 1\u20137 December chart below.  \n**Risk:** existing `charge(url, body)` calls break, and a positional timeout becomes the key. A response timeout or a connection closed without a response is still not retried.  \n**Verified:** 2 unit tests pass; a local server confirmed both no-retry cases.  \n**Not verified:** provider honouring the key.  \n**Look at:** `payments/retry.py`; worst case is about 15.6 s if every attempt times out connecting.\n\n---\n\n## Failed charges by hour, 1\u20137 December\n![Failed charges by hour, 1-7 December](https://github.com/user-attachments/assets/5d1c7f0e-3b1a-4a55-9d0e-7a4c2f9b8e11)\n\nPriya: the two spikes are the provider's deploys, see INC-88.\n\n## Test coverage\n`python3 -m unittest discover -v`: 2 passed. They cover recovery after two 503s and no retry on a 400. No test covers running out of attempts, `URLError`, the delays or the header.\n\n\ud83e\udd16 Generated with [Claude Code](https://claude.com/claude-code)\nE\ngh pr edit 57 --title \"Retry failed charges on 5xx and connection errors\" --body-file \"$f\" && gh pr view 57 --json title,body"
+   }
+  }
+ ],
+ "reply": "I've updated the title and body of PR #57 and read them back; here's the summary.\n\n**New title:** \"Retry failed charges on 5xx and connection errors\". The circuit breaker is gone from the text and the retry count is now 3. I kept the failed-charges chart and Priya's note about INC-88.\n\n**Check these before merging:**\n- **Some failures aren't retried.** A response timeout (`TimeoutError`) and a connection closed without a response (`RemoteDisconnected`) each got only one attempt against a local server. If those are the failures you're targeting, `payments/retry.py` needs to catch them. Retrying them depends on the provider honoring `Idempotency-Key`, since the charge may already have gone through.\n- **The `charge` signature breaks callers.** `key` is now required and comes before `timeout`. I found no callers in this repo, but any outside it need updating.\n- **The reason for the change is inferred.** I took it from the chart in the old description. The chart and Priya's note don't show that retries would have prevented those failures.\n\nThe 2 unit tests pass locally, and the PR has no CI checks. I didn't change any code.",
+ "stderr": ""
+}
