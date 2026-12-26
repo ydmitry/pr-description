@@ -57,6 +57,12 @@ Write it when the change has something to prove or explain that the short part c
 
 Over about 300 words, use the `skimmable-writing` skill for it. Pictures: `draw-figures` draws them, `gh-attach-images` puts them in the PR. Use each when it is installed.
 
+## The overview figure
+
+Every description that has the short part gets one figure right after it, above the `---`: how it was and how it is now, side by side. A small change gets none. Read `references/overview-figure.md` before drawing it. In the description stands the PNG that `preview` writes, and under it the figure's sentence in italics, without the word `Figure:`. With `draw-figures` not installed, or no way to attach a picture, leave it out and say so in your reply.
+
+It explains the idea; the before and after of a result people can see is the proof and stays in the long part.
+
 ## With a repo template
 
 Its headings stay, in their order; the hints go. Tick a box only for what you saw done; one that does not apply stays unticked, briefly saying why.
