@@ -5,7 +5,7 @@ A Claude Code skill that writes or updates a pull request's title and descriptio
 | The change | The description |
 |---|---|
 | **A small fix,** or a few lines of documentation or settings | two to four short plain paragraphs (what went wrong, what happens now, what was checked) and one figure |
-| **Anything larger** | the problem as a plain story, one figure, an example, then what changed, results, testing and known limits under ordinary headings |
+| **Anything larger** | the problem as a plain story, one figure, an example, then what changed, results, testing, live testing and known limits under ordinary headings |
 | **A repo with a PR template** | the template's own headings, with the text above any checklist |
 
 The skill file holds [a whole example](skills/pr-description/SKILL.md#anything-larger).

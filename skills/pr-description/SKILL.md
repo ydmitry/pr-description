@@ -12,7 +12,7 @@ A PR description gives a reviewer what the diff cannot: the problem, what is dif
 1. **The base:** the open PR's `baseRefName`, else the repo's default branch. Read the whole diff against it, and the full commit messages: `git log --format=%B BASE..HEAD`. When you have only seen the log with `--oneline`, run this now: the reason is often in the bodies, which `--oneline` hides.
 2. **The why. The diff does not hold it.** Take it from the commit bodies, from the issue named in the branch, the commits or the old PR body (open it: `gh issue view 212`, or the tracker's own tool), and from what this session was told. When none of them gives a reason, ask; when nobody can answer, write `Why: not stated in the branch or an issue`. If you opened every named issue and the code shows what was wrong or missing, add `; read from the code, not the author's reason: …`. A small change gets neither remark.
 3. **The repo's PR template** and, for an open PR, its present title and body.
-4. **The checks:** run the tests the change touches, or read their CI result.
+4. **The checks:** run the tests the change touches, or read their CI result. Then use the change for real, as Live testing (below) says.
 
 ## A small change
 
@@ -21,7 +21,7 @@ One small fix (one behaviour changed, the whole diff fits on a screen), or a few
 1. what went wrong or was missing, for whom, and why;
 2. what happens now, and what stays the same if a reader could wonder;
 3. the same gap left unchecked in nearby code, with the reason if harmless;
-4. what was checked, or `nothing was run`.
+4. what was checked, or `nothing was run`, and what happened when the change was used for real.
 
 Skip empty ones: a trivial fix may be two or three sentences. The overview figure (below) follows the paragraph on what happens now. Link the issue (`Fixes #212` if the branch closes it).
 
@@ -37,6 +37,7 @@ Write these parts in this order, under ordinary headings. Leave out a part that 
 | `## What changed` | What behaves differently, grouped by concern: a bullet each that opens with a few bold words, or numbered steps when the order matters. An approach that was turned down, with the reason. What a reader would expect here and will not find. |
 | `## Results` | The table, when the change rests on measurements (below). |
 | `## Testing` | What you or CI ran on this branch and what it showed, or `nothing was run`. What the new tests cover, in words, not test names. Then what was not tried, and any result you only heard of, with who said it. |
+| `## Live testing` | The change used for real, on the base and on this branch (below). |
 | `## Known limits` | Each risk, each fault you noticed and did not fix: a bold sentence that states it, then one or two that say whom it hits and what to do. A decision the reviewer has to make stands here as a question, with both sides and the file. |
 
 Each fact stands in one place. Most descriptions come to 300 to 700 words, tables and code included; go through a longer one and drop what the diff shows at a glance.
@@ -65,6 +66,10 @@ now     GET /search?q=tax&page=1   50 results, 0.4 s
 
 `npm test -- search` passes, 34 tests. The new ones cover the first, the last and an empty page. Not tried: a file that is added while someone scrolls.
 
+## Live testing
+
+On a copy of the largest test account, in a browser: the list fills as you scroll, and all 12,408 results come in the order that `main` has. The mobile app was not tried live.
+
 ## Known limits
 
 - **Old scripts silently get fewer results.** There is no error, only a shorter list. Should a request without `page` still return everything? That keeps the scripts working and keeps their 9 seconds; the default is in `search/query.ts`.
@@ -83,6 +88,16 @@ It explains the idea; the before and after of a result people can see is the pro
 ## Measured results
 
 **A change that rests on measurements (an eval, a benchmark, a comparison) shows them in a table,** a small change too: one row for each case, one column for each option, with the counts and the cost. Include the cases that speak against the change, and say under it how small the sample is. In a small change it follows the figure.
+
+## Live testing
+
+**Tests show that the code does what its author expected; live testing shows the change at work:** the command run, the page opened, the request sent to a running server, the skill used in a fresh session. It has its own part next to `## Testing`; in a small change it is a sentence of the last paragraph.
+
+1. **Try it before you write,** when this session can start the thing: one real task, the same on the base and on this branch. Use a copy or test data. Ask first when it would post something, spend real money or touch live data.
+2. **Say what was done and where** (the build, the data, how many times), then what happened on each side. A difference people can see is shown as before and after: two pictures, or two text blocks. When that pair already stands as the example, point to it.
+3. **End with what was not tried live.** When nothing was, the part is one line: `Not tried live`, and why.
+
+A passing test suite is not live testing. A change with nothing to use (a refactor, a comment, a CI setting) leaves the part out.
 
 ## With a repo template
 
