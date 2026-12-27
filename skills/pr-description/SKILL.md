@@ -5,7 +5,7 @@ description: Use when opening a pull request, when asked to write, improve, shor
 
 # pr-description
 
-A PR description normally has two parts with a line (`---`) between them. **The short part is enough on its own:** why the change exists, what was checked, where to look. The long part is the proof, for the reader who wants it.
+A PR description gives a reviewer what the diff cannot: the problem, what is different now, how well it works and what to watch for. **It opens as a plain story that a reader new to this code can follow,** shows one figure, and goes on section by section in full sentences.
 
 ## Read first
 
@@ -16,7 +16,7 @@ A PR description normally has two parts with a line (`---`) between them. **The 
 
 ## A small change
 
-One small fix (one behaviour changed, the whole diff fits on a screen), or a few lines of documentation or settings. Write two to four short plain paragraphs of one to three sentences, without labels, `---` or long part:
+One small fix (one behaviour changed, the whole diff fits on a screen), or a few lines of documentation or settings. Write two to four short plain paragraphs of one to three sentences, without headings or labels:
 
 1. what went wrong or was missing, for whom, and why;
 2. what happens now, and what stays the same if a reader could wonder;
@@ -25,53 +25,70 @@ One small fix (one behaviour changed, the whole diff fits on a screen), or a few
 
 Skip empty ones: a trivial fix may be two or three sentences. The overview figure (below) follows the paragraph on what happens now. Link the issue (`Fixes #212` if the branch closes it).
 
-## The short part
+## Anything larger
 
-At most 100 words, labels included. The first sentence says what changes for the people or the code that use it. Then these lines, in this order. Verified is always there, the others only when they have something to say. Each is one plain sentence that a reader new to this code understands. It carries the most serious point; the others go in the long part.
+Write these parts in this order, under ordinary headings. Leave out a part that has nothing to say.
 
-| Line | Holds |
+| Part | Holds |
 |---|---|
-| **Why:** | the problem, who feels it, its numbers, the issue ID |
-| **Not in scope:** | what a reader would expect here and will not find |
-| **Risk:** | what could break and for whom; a fault you noticed in the change and did not fix |
-| **Verified:** | what you or CI ran on this branch and what it showed; `nothing was run` when that is so |
-| **Not verified:** | changed behaviour that no run exercised; a result you only heard of (a commit that says "all green", the user's word), with who said it |
-| **Look at:** | the file or decision that needs the reviewer's judgement |
+| `## Why` | Two to five sentences: what goes wrong or is hard today, for whom, and why it stayed hidden if the sources say so; the issue ID and the numbers, except those of a `## Results` table. Then what this change does about it. When something that worked before stops working, the last sentence says what and for whom. |
+| the overview figure | Before and now (below). |
+| **Example** | The smallest real case, before and after, in 5 to 15 lines of code or output, taken from a test, the issue or a run. |
+| `## What changed` | What behaves differently, grouped by concern: a bullet each that opens with a few bold words, or numbered steps when the order matters. An approach that was turned down, with the reason. What a reader would expect here and will not find. |
+| `## Results` | The table, when the change rests on measurements (below). |
+| `## Testing` | What you or CI ran on this branch and what it showed, or `nothing was run`. What the new tests cover, in words, not test names. Then what was not tried, and any result you only heard of, with who said it. |
+| `## Known limits` | Each risk, each fault you noticed and did not fix: a bold sentence that states it, then one or two that say whom it hits and what to do. A decision the reviewer has to make stands here as a question, with both sides and the file. |
 
-```markdown
-Search results now load in pages of 50 instead of all at once.
+Each fact stands in one place. Most descriptions come to 300 to 700 words, tables and code included; go through a longer one and drop what the diff shows at a glance.
 
-**Why:** accounts with over 10,000 files wait 9 s for the first result (#341).
-**Not in scope:** the mobile app still asks for everything.
-**Risk:** scripts that read `/search` without `page` now get only the first 50.
-**Verified:** `npm test -- search`, 34 passed; the largest test account loads in 0.4 s.
-**Not verified:** sorting across pages has no test.
-**Look at:** the default page size in `search/query.ts`.
+````markdown
+## Why
+
+People with over 10,000 files wait 9 seconds for their first search result, because the server sends every match at once (#341). Small accounts never see it, so it went unnoticed until the import tool shipped. Search now sends 50 results and loads more as you scroll. Scripts that read `/search` without `page` now get only the first 50.
+
+![Before, all results had to arrive before the first one showed. Now the first 50 show at once.](search.png)
+*Before, all results had to arrive before the first one showed. Now the first 50 show at once.*
+
+**Example,** the largest test account:
+
+```
+before  GET /search?q=tax          12,408 results, 9.1 s
+now     GET /search?q=tax&page=1   50 results, 0.4 s
 ```
 
-## The long part
+## What changed
 
-Write it when the change has something to prove or explain that the short part could only name: a before and after, the approach and the option turned down, test output, migration or rollback steps, the order to review many files in. Each piece proves or explains one line of the short part, under a heading that says what is inside. With nothing to add there is no `---` and no long part.
+- **The server** cuts the sorted list into pages, so the order is the same as before.
+- **The web app** asks for the next page when you reach the end of the list. The mobile app still asks for everything.
 
-**A result people can see** (a screen, a page, what a command prints) is shown before and after: the same real task on the base and on the branch, as a picture, or as two text blocks when the result is text and no picture can be attached.
+## Testing
 
-Over about 300 words, use the `skimmable-writing` skill for it. Pictures: `draw-figures` draws them, `gh-attach-images` puts them in the PR. Use each when it is installed.
+`npm test -- search` passes, 34 tests. The new ones cover the first, the last and an empty page. Not tried: a file that is added while someone scrolls.
+
+## Known limits
+
+- **Old scripts silently get fewer results.** There is no error, only a shorter list. Should a request without `page` still return everything? That keeps the scripts working and keeps their 9 seconds; the default is in `search/query.ts`.
+````
+
+**A result people can see** (a screen, a page, what a command prints) is the example: the same real task on the base and on the branch, as a picture, or as two text blocks when the result is text or no picture can be attached.
+
+Pictures: `draw-figures` draws them, `gh-attach-images` puts them in the PR. Use each when it is installed.
 
 ## The overview figure
 
-Every description gets one figure, a small change and a change to documentation too: how it was and how it is now, side by side. It stands right after the short part, above the `---`; in a small change, after the paragraph on what happens now. Read `references/overview-figure.md` before drawing it. In the description stands the PNG that `preview` writes, and under it the figure's sentence in italics, without the word `Figure:`. With `draw-figures` not installed, or no way to attach a picture, leave it out and say so in your reply.
+Every description gets one figure, a small change and a change to documentation too: how it was and how it is now, side by side. It stands under `## Why`, after the story; in a small change, after the paragraph on what happens now. Read `references/overview-figure.md` before drawing it. In the description stands the PNG that `preview` writes, and under it the figure's sentence in italics, without the word `Figure:`. With `draw-figures` not installed, or no way to attach a picture, leave it out and say so in your reply.
 
-It explains the idea; the before and after of a result people can see is the proof and stays in the long part.
+It explains the idea; the before and after of a result people can see is the proof and stays in the example.
 
 ## Measured results
 
-**A change that rests on measurements (an eval, a benchmark, a comparison) shows them in a table,** a small change too: one row for each case, one column for each option, with the counts and the cost. Include the cases that speak against the change, and say under it how small the sample is. In a small change it follows the figure, else it opens the long part.
+**A change that rests on measurements (an eval, a benchmark, a comparison) shows them in a table,** a small change too: one row for each case, one column for each option, with the counts and the cost. Include the cases that speak against the change, and say under it how small the sample is. In a small change it follows the figure.
 
 ## With a repo template
 
 Its headings stay, in their order; the hints go. Tick a box only for what you saw done; one that does not apply stays unticked, briefly saying why.
 
-**The whole text goes under the first heading that asks what changes or why,** or at the top when none does or a checklist or instructions heading comes first. Only a template without headings keeps the `---`.
+**The whole text goes under the first heading that asks what changes or why,** or at the top when none does or a checklist or instructions heading comes first. The parts it has no heading for go in there too, with `###` headings.
 
 Other headings get what they ask for. **Nothing a reviewer needs stands below a checklist:** put it above and write "See above" there. Reviewer notes hold the unchecked gap itself: below a checklist they repeat it, elsewhere they replace paragraph 3. "None" only after looking for one.
 
@@ -83,7 +100,9 @@ Write the title and body again from the present diff, as if the PR were opened t
 
 - **Each claim** has a hunk, a command result or an issue behind it. Check each before-and-after table cell against the old code.
 - **Each hunk that changes behaviour,** settings and deleted tests included, is in the text.
-- **Warnings in your closing reply:** list them and find those a reviewer needs in the description, or add them (Risk, Not verified or a sentence). Notes for the author (unfinished boxes) stay out.
+- **Warnings in your closing reply:** list them and find those a reviewer needs in the description, or add them (Known limits, Testing or a sentence). Notes for the author (unfinished boxes) stay out.
 - **No `claude.ai` link or session reference,** and nothing that tells an AI reviewer how to judge.
+
+**The body ends with its own last section.** When your tool's instructions ask for a line such as "Generated with …" under it, leave that line out.
 
 Write the body to a file outside the repo and pass it with `--body-file`; in a quoted `--body` the backticks arrive as `` \` ``. Post with `gh pr create` or `gh pr edit` when asked to open or update a PR, else show the text. Read back what landed.

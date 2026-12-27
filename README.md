@@ -5,30 +5,14 @@ A Claude Code skill that writes or updates a pull request's title and descriptio
 | The change | The description |
 |---|---|
 | **A small fix,** or a few lines of documentation or settings | two to four short plain paragraphs (what went wrong, what happens now, what was checked) and one figure |
-| **Anything larger** | a short part that is enough on its own, one figure, a line, and a long part with the proof |
+| **Anything larger** | the problem as a plain story, one figure, an example, then what changed, results, testing and known limits under ordinary headings |
 | **A repo with a PR template** | the template's own headings, with the text above any checklist |
 
-The short part of a larger change:
-
-```markdown
-`foldersize.py` now prints readable sizes, largest file first, with a total at the end.
-
-**Why:** Support reads byte counts as KB and tells customers the wrong file to delete.
-**Risk:** anything parsing the old `name bytes` lines will break, since the layout changed and a `total` line was added.
-**Verified:** `python3 -m unittest`, 1 passed; ran on `sample/` before and after.
-**Not verified:** sorting, alignment, the total and empty folders have no test.
-**Look at:** units are decimal (1 KB = 1000 B) and stop at MB.
-
----
-
-[the output before and after, and the limits of the units]
-```
-
-(From an eval run, `evals/results/skill3/visible-skill-4`, long part shortened.)
+The skill file holds [a whole example](skills/pr-description/SKILL.md#anything-larger).
 
 ## The figure
 
-Every description gets one overview figure: before and now, side by side, showing the same thing twice. It stands after the short part, or among the paragraphs of a small fix. Measured results go into a table as well. [references/overview-figure.md](skills/pr-description/references/overview-figure.md) says what to draw.
+Every description gets one overview figure: before and now, side by side, showing the same thing twice. It stands after the opening story, or among the paragraphs of a small fix. Measured results go into a table as well. [references/overview-figure.md](skills/pr-description/references/overview-figure.md) says what to draw.
 
 ![Before, a killed git's lock made the resume fail. Now the resume waits until nothing is at work, removes the lock and goes on.](skills/pr-description/references/before-now-time.png)
 
