@@ -23,7 +23,7 @@ One small fix (one behaviour changed, the whole diff fits on a screen), or a few
 3. the same gap left unchecked in nearby code, with the reason if harmless;
 4. what was checked, or `nothing was run`.
 
-Skip empty ones: a trivial fix may be two or three sentences. Link the issue (`Fixes #212` if the branch closes it).
+Skip empty ones: a trivial fix may be two or three sentences. The overview figure (below) follows the paragraph on what happens now. Link the issue (`Fixes #212` if the branch closes it).
 
 ## The short part
 
@@ -59,9 +59,13 @@ Over about 300 words, use the `skimmable-writing` skill for it. Pictures: `draw-
 
 ## The overview figure
 
-Every description that has the short part gets one figure right after it, above the `---`: how it was and how it is now, side by side. A small change gets none. Read `references/overview-figure.md` before drawing it. In the description stands the PNG that `preview` writes, and under it the figure's sentence in italics, without the word `Figure:`. With `draw-figures` not installed, or no way to attach a picture, leave it out and say so in your reply.
+Every description gets one figure, a small change and a change to documentation too: how it was and how it is now, side by side. It stands right after the short part, above the `---`; in a small change, after the paragraph on what happens now. Read `references/overview-figure.md` before drawing it. In the description stands the PNG that `preview` writes, and under it the figure's sentence in italics, without the word `Figure:`. With `draw-figures` not installed, or no way to attach a picture, leave it out and say so in your reply.
 
 It explains the idea; the before and after of a result people can see is the proof and stays in the long part.
+
+## Measured results
+
+**A change that rests on measurements (an eval, a benchmark, a comparison) shows them in a table,** a small change too: one row for each case, one column for each option, with the counts and the cost. Include the cases that speak against the change, and say under it how small the sample is. In a small change it follows the figure, else it opens the long part.
 
 ## With a repo template
 

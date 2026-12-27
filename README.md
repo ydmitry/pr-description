@@ -4,7 +4,7 @@ A Claude Code skill that writes or updates a pull request's title and descriptio
 
 | The change | The description |
 |---|---|
-| **A small fix,** or a few lines of documentation or settings | two to four short plain paragraphs: what went wrong, what happens now, what was checked |
+| **A small fix,** or a few lines of documentation or settings | two to four short plain paragraphs (what went wrong, what happens now, what was checked) and one figure |
 | **Anything larger** | a short part that is enough on its own, one figure, a line, and a long part with the proof |
 | **A repo with a PR template** | the template's own headings, with the text above any checklist |
 
@@ -28,7 +28,7 @@ The short part of a larger change:
 
 ## The figure
 
-A larger change gets one overview figure right after the short part: before and now, side by side, showing the same thing twice. [references/overview-figure.md](skills/pr-description/references/overview-figure.md) says what to draw.
+Every description gets one overview figure: before and now, side by side, showing the same thing twice. It stands after the short part, or among the paragraphs of a small fix. Measured results go into a table as well. [references/overview-figure.md](skills/pr-description/references/overview-figure.md) says what to draw.
 
 ![Before, a killed git's lock made the resume fail. Now the resume waits until nothing is at work, removes the lock and goes on.](skills/pr-description/references/before-now-time.png)
 
