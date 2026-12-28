@@ -28,4 +28,10 @@ Then ask for a PR, or for a better description of an open one. The skill does no
 
 ## What it changes
 
-Without the skill, Sonnet 5.6 was already honest about tests. It left out the reason for the change, even when an issue or a commit message gave it. Numbers and limits: [evals/RESULTS.md](evals/RESULTS.md). The design: [docs/superpowers/specs](docs/superpowers/specs/2026-12-26-pr-description-design.md).
+Without the skill, Sonnet 5.6 was already honest about tests. It left out the reason for the change, even when an issue or a commit message gave it.
+
+**The numbers in [evals/RESULTS.md](evals/RESULTS.md) belong to the first version, of 26 December 2026.** The skill has been rewritten since: the plain story, the figure and the part for live testing came later, and the numbers have not been updated for the present text. The [first design](docs/superpowers/specs/2026-12-26-pr-description-design.md) is kept for its reasons and is out of date in the same way.
+
+## Licence
+
+[MIT](LICENSE). [NOTICE](NOTICE) names the skills that some of its ideas come from.

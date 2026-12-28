@@ -1,5 +1,7 @@
 # Results of 26 December 2026
 
+*These results belong to the first version of the skill. Its text has been rewritten since, and these numbers have not been updated.*
+
 **With the final text of the skill, every description that had a reason to find gave it; without the skill, none did.** The counts come from fresh Claude Code sessions in five made-up repos, with a fake `gh`, so nothing was posted.
 
 ## With and without the skill, on Sonnet 5.6
